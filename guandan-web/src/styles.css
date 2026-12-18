@@ -528,13 +528,13 @@ body::before {
 /* ── 差距曲线 ──────────────────────────────────────────────── */
 .chart-block { margin-top: 14px; }
 .chart-svg { width: 100%; height: auto; display: block; }
-.chart-zero { stroke: rgba(255, 255, 255, 0.08); stroke-dasharray: 3 3; }
-.chart-axis { stroke: rgba(255, 255, 255, 0.18); stroke-width: 1; }
+.chart-zero { stroke: rgba(255, 255, 255, 0.08); stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
+.chart-axis { stroke: rgba(255, 255, 255, 0.18); stroke-width: 1; vector-effect: non-scaling-stroke; }
 .chart-tick { font-family: var(--font-mono); font-size: 8px; fill: var(--text-faint); }
 .chart-tick-gap { fill: var(--accent); }
 .chart-tick-val { fill: var(--chart-val); }
-.chart-line-gap { fill: none; stroke: var(--accent); stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
-.chart-line-val { fill: none; stroke: var(--chart-val); stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
+.chart-line-gap { fill: none; stroke: var(--accent); stroke-width: 1.4; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.chart-line-val { fill: none; stroke: var(--chart-val); stroke-width: 1.4; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
 .chart-dot-gap { fill: var(--accent-strong); }
 .chart-dot-val { fill: var(--chart-val); }
 .chart-legend { display: flex; gap: 12px; font-size: 11px; color: var(--text-muted); margin-top: 4px; }

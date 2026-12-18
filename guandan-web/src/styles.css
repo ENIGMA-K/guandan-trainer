@@ -27,6 +27,8 @@
   --font-display: "Songti SC", "Noto Serif SC", "Source Han Serif SC", Georgia, serif;
   --font-body: -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
   --font-mono: "JetBrains Mono", "SFMono-Regular", Menlo, monospace;
+  /* 手牌专用：系统无衬线 + 等宽数字，避免 iOS 上 Songti 字形高低不一（6/8/Q/K 偏高） */
+  --font-card: -apple-system, BlinkMacSystemFont, "Helvetica Neue", "PingFang SC", Arial, sans-serif;
 }
 
 * { box-sizing: border-box; }
@@ -290,9 +292,9 @@ body::before {
 .card.wild { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), 0 6px 14px -8px rgba(0, 0, 0, 0.85); }
 .card.joker { background: linear-gradient(175deg, #2c2214, #1d160c); color: var(--accent-strong); border-color: var(--line-strong); }
 
-.card-rank { font-family: var(--font-display); font-size: 22px; font-weight: 700; line-height: 1; }
-.card-suit { font-size: 16px; line-height: 1; }
-.card-joker { font-size: 11px; letter-spacing: 0.06em; line-height: 1.05; }
+.card-rank { font-family: var(--font-card); font-size: 22px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.card-suit { font-family: var(--font-card); font-size: 16px; line-height: 1; }
+.card-joker { font-family: var(--font-card); font-size: 11px; letter-spacing: 0.06em; line-height: 1.05; }
 .joker-art { width: 24px; height: 24px; display: block; color: var(--accent-strong); }
 
 .wild-tag {

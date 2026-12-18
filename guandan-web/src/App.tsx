@@ -303,6 +303,8 @@ export default function App() {
 
   function handleCardPointerDown(e: ReactPointerEvent<HTMLButtonElement>, id: string) {
     if (solving) return;
+    // 触屏：不拦截 pointerdown → 手指横向滑动可以滚动整排手牌；点按仍走 onClick 选择
+    if (e.pointerType && e.pointerType !== 'mouse') return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     lastPointerDownRef.current = Date.now();
     const target = !selected.has(id);

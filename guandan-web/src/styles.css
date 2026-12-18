@@ -253,7 +253,6 @@ body::before {
   justify-content: flex-start;
   padding: 5px 0 0 6px;
   gap: 0;
-  touch-action: none;
 }
 .hand.stack .card + .card { margin-left: -26px; }
 .hand.stack .card .card-rank { font-size: 18px; }
@@ -601,6 +600,12 @@ body::before {
   .card { width: 46px; height: 66px; }
   .card-rank { font-size: 19px; }
   .action-hint { display: none; }
+  .hand.stack { padding: 14px 10px 12px; }
+  .hand.stack .card { width: 40px; height: 56px; padding: 3px 0 0 4px; }
+  .hand.stack .card + .card { margin-left: -23px; }
+  .hand.stack .card .card-rank { font-size: 13px; }
+  .hand.stack .card .card-suit { font-size: 9px; }
+  .hand.stack .joker-art { width: 13px; height: 13px; }
 }
 
 /* ── 横版手机（landscape phone） ──────────────────────────── */
@@ -622,10 +627,10 @@ body::before {
   .btn-lg { padding: 6px 14px; font-size: 12px; }
   .question-meta { margin-bottom: 6px; gap: 4px; }
   .meta-chip { font-size: 10px; padding: 2px 7px; }
-  .hand.stack { min-height: 54px; padding: 8px 10px 10px; }
+  .hand.stack { min-height: 54px; padding: 12px 10px 12px; }
   .hand.stack .card { width: 40px; height: 56px; padding: 3px 0 0 4px; }
-  .hand.stack .card + .card { margin-left: -21px; }
-  .hand.stack .card .card-rank { font-size: 14px; }
+  .hand.stack .card + .card { margin-left: -23px; }
+  .hand.stack .card .card-rank { font-size: 13px; }
   .hand.stack .card .card-suit { font-size: 10px; }
   .hand.stack .wild-tag { font-size: 8px; padding: 1px 3px; }
   .hand.stack .joker-art { width: 13px; height: 13px; }

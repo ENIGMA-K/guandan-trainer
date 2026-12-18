@@ -33,10 +33,11 @@
 
 * { box-sizing: border-box; }
 
-html, body { margin: 0; padding: 0; }
+html, body { margin: 0; padding: 0; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }
 
 body {
   min-height: 100vh;
+  min-height: 100dvh;
   color: var(--text);
   font-family: var(--font-body);
   background:
@@ -60,7 +61,7 @@ body::before {
 .app-shell {
   max-width: 1260px;
   margin: 0 auto;
-  padding: 34px 26px 72px;
+  padding: max(34px, env(safe-area-inset-top)) max(26px, env(safe-area-inset-right)) max(72px, env(safe-area-inset-bottom)) max(26px, env(safe-area-inset-left));
   position: relative;
 }
 
@@ -483,6 +484,24 @@ body::before {
 .combo-eval-bar i { display: block; height: 100%; background: var(--accent); }
 .combo-eval-num { font-family: var(--font-mono); font-size: 10px; color: var(--text-faint); white-space: nowrap; }
 
+/* ── 价值分解面板（逐组：groupBase / rank / bomb / control / residue） ── */
+.vb-panel { margin-top: 12px; border-top: 1px dashed var(--line); padding-top: 10px; }
+.vb-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.vb-legend { display: flex; flex-wrap: wrap; gap: 10px; font-size: 10px; color: var(--text-muted); margin: 6px 0 8px; }
+.vb-legend span { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.vb-swatch { display: inline-block; width: 8px; height: 8px; border-radius: 2px; }
+.vb-list { display: flex; flex-direction: column; gap: 4px; }
+.vb-row { display: grid; grid-template-columns: 52px 1fr auto; gap: 8px; align-items: center; font-size: 10.5px; }
+.vb-label { color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vb-track { display: flex; height: 6px; border-radius: 3px; overflow: hidden; background: rgba(255, 255, 255, 0.06); }
+.vb-seg { display: block; height: 100%; }
+.vb-total { font-family: var(--font-mono); font-size: 10px; color: var(--text-faint); text-align: right; white-space: nowrap; min-width: 34px; }
+.vb-base { background: var(--accent-strong); }
+.vb-rank { background: #b9803f; }
+.vb-bomb { background: var(--chart-val); }
+.vb-control { background: var(--ok); }
+.vb-residue { background: var(--danger); }
+
 /* ── 拆法对比（堆叠 mini 牌，一行排开） ─────────────────────── */
 .compare-block { margin-top: 14px; display: flex; flex-direction: column; gap: 12px; }
 .compare-row { border-top: 1px dashed var(--line); padding-top: 10px; }
@@ -569,7 +588,7 @@ body::before {
 .dim-bar { height: 6px; background: rgba(255, 255, 255, 0.08); border-radius: 3px; overflow: hidden; }
 .dim-bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent-strong)); }
 .dim-num { font-family: var(--font-mono); font-size: 10.5px; color: var(--text-muted); text-align: right; white-space: nowrap; }
-.overview-shell .chart-svg { max-width: 680px; width: 100%; height: auto; }
+.overview-shell .chart-svg { max-width: 460px; width: 100%; height: auto; }
 .overview-table-wrap { overflow-x: auto; }
 .overview-table { width: 100%; border-collapse: collapse; font-size: 12px; }
 .overview-table th { text-align: left; font-weight: 500; color: var(--text-faint); font-size: 10.5px; padding: 4px 6px; border-bottom: 1px solid var(--line); white-space: nowrap; }
@@ -598,7 +617,7 @@ body::before {
   .topbar-right { justify-content: flex-start; }
 }
 @media (max-width: 560px) {
-  .app-shell { padding: 20px 14px 48px; }
+  .app-shell { padding: max(20px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(48px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); }
   .card { width: 46px; height: 66px; }
   .card-rank { font-size: 19px; }
   .action-hint { display: none; }
@@ -612,8 +631,8 @@ body::before {
 
 /* ── 横版手机（landscape phone） ──────────────────────────── */
 @media (orientation: landscape) and (max-height: 560px) and (max-width: 980px) {
-  .app-shell { max-width: none; padding: 8px 12px 16px; }
-  .topbar { margin-bottom: 7px; align-items: center; }
+  .app-shell { max-width: none; padding: max(8px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
+  .topbar { margin-bottom: 7px; flex-direction: row; align-items: center; justify-content: space-between; }
   .brand { gap: 8px; }
   .brand-mark { width: 30px; height: 30px; font-size: 16px; border-radius: 8px; }
   .eyebrow { font-size: 8px; }

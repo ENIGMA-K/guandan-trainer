@@ -2,13 +2,14 @@ import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointer
 import type { Card, RuleContext, UsageCandidate } from '../../guandan-core/src/types';
 import { makeDeck, parseHand } from '../../guandan-core/src/cards';
 import { isWildCard, priorityOf, recognize, validateDecomposition, type ValidationError } from '../../guandan-core/src/rule';
-import { solve, candidateBombValue, candidateControlCount, candidateRankValue, comboRankSignature, comboSignatureFromCards } from '../../guandan-core/src/solver';
-import { evaluate as evaluateDecomp, EVAL_WEIGHTS, computeReturnValue } from '../../guandan-core/src/evaluate';
+import { solve, candidateValue, comboRankSignature, comboSignatureFromCards } from '../../guandan-core/src/solver';
+import { evaluate as evaluateDecomp, EVAL_WEIGHTS, computeReturnValue, valueOfEvaluation } from '../../guandan-core/src/evaluate';
 import anchorsData from '../../guandan-core/data/anchors.json';
 import { COMBO_LABEL, candidateToCards, isRedCard, rankLabel, suitSymbol } from './labels';
 import { loadAttempts, saveAttempts, clearAttempts, type AttemptRecord } from './storage';
 import { summarize, evaluate as evaluateSummary, summarizeComboEval, ERROR_LABEL } from './stats';
 import Overview from './Overview';
+import ValueBreakdown from './ValueBreakdown';
 import './styles.css';
 
 interface Anchor { id: string; level: number; hand: string; expectedMinHands: number; tags: string[] }
@@ -49,6 +50,8 @@ interface FeedbackState {
   returnValue?: number;
   startersWithReturn?: number;
   startersWithoutReturn?: number;
+  groupBaseValue?: number;
+  residueValue?: number;
 }
 
 function shuffle<T>(arr: readonly T[]): T[] {
@@ -100,15 +103,12 @@ function sortForDisplay(cards: readonly Card[], level: number): Card[] {
 }
 
 function valueOfGroups(groups: readonly (readonly Card[])[], ctx: RuleContext): number {
-  const ev = evaluateDecomp(groups, ctx);
-  return EVAL_WEIGHTS.WC * ev.controlCards + EVAL_WEIGHTS.WB * ev.bombValue + EVAL_WEIGHTS.WR * ev.rankValue + EVAL_WEIGHTS.WRET * ev.returnValue;
+  return valueOfEvaluation(evaluateDecomp(groups, ctx));
 }
 
 function valueOfSolution(sol: readonly UsageCandidate[], ctx: RuleContext): number {
   let v = 0;
-  for (const c of sol) {
-    v += EVAL_WEIGHTS.WC * candidateControlCount(c, ctx) + EVAL_WEIGHTS.WB * candidateBombValue(c) + EVAL_WEIGHTS.WR * candidateRankValue(c, ctx);
-  }
+  for (const c of sol) v += candidateValue(c, ctx);
   return v + EVAL_WEIGHTS.WRET * computeReturnValue(sol, ctx).returnValue;
 }
 
@@ -437,6 +437,8 @@ export default function App() {
       returnValue: ev.returnValue,
       startersWithReturn: ev.startersWithReturn,
       startersWithoutReturn: ev.startersWithoutReturn,
+      groupBaseValue: ev.groupBaseValue,
+      residueValue: ev.residueValue,
       minHandsSolutions,
     });
   }
@@ -606,10 +608,15 @@ export default function App() {
                     {feedback.autoSingles ? ` · 剩余 ${feedback.autoSingles} 张按单牌计` : ''}
                   </div>
                   <div className="feedback-breakdown">
+                    {feedback.groupBaseValue !== undefined && <span className="weak-chip">组合基础 +{feedback.groupBaseValue}</span>}
+                    {feedback.residueValue !== undefined && feedback.residueValue > 0 && <span className="weak-chip">单张碎片 −{feedback.residueValue}</span>}
                     <span className="weak-chip">回手分 {feedback.returnValue ?? 0}</span>
                     <span className="weak-chip">有回手启动 {feedback.startersWithReturn ?? 0}</span>
                     <span className="weak-chip">无回手启动 {feedback.startersWithoutReturn ?? 0}</span>
                   </div>
+                  {feedback.myGroups && feedback.myGroups.length > 0 && (
+                    <ValueBreakdown groups={feedback.myGroups} ctx={ctx} returnValue={feedback.returnValue ?? 0} />
+                  )}
                   {feedback.truncated && <p className="warn-line">求解超时，最优解可能不完整。</p>}
                   <div className="compare-block">
                     <div className="compare-row">

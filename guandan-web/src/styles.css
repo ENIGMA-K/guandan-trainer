@@ -542,6 +542,52 @@ body::before {
 .legend-dot.gap { background: var(--accent); }
 .legend-dot.val { background: var(--chart-val); }
 
+/* ── 视图切换 / 水平总览 ─────────────────────────────────── */
+.view-tabs { display: flex; gap: 3px; border: 1px solid var(--line); border-radius: 999px; padding: 3px; background: rgba(0, 0, 0, 0.18); }
+.view-tab { border: none; background: none; color: var(--text-muted); font-family: var(--font-body); font-size: 11.5px; padding: 4px 10px; border-radius: 999px; cursor: pointer; white-space: nowrap; }
+.view-tab.active { background: var(--accent); color: #241a0e; font-weight: 600; }
+.view-tab:focus-visible { outline: 2px solid var(--accent-strong); outline-offset: 2px; }
+.stat-panel-links { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 14px; }
+
+.overview-shell { display: flex; flex-direction: column; gap: 18px; }
+.overview-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
+.overview-head h2 { margin: 4px 0 0; font-family: var(--font-display); font-size: 26px; letter-spacing: 0.03em; }
+.overview-actions { display: flex; align-items: center; gap: 14px; }
+.overview-hero { display: flex; justify-content: space-between; align-items: flex-end; gap: 20px; flex-wrap: wrap; padding: 24px 26px; }
+.hero-level { font-family: var(--font-display); font-size: 52px; font-weight: 700; letter-spacing: 0.05em; color: var(--accent-strong); line-height: 1.05; margin-top: 6px; }
+.hero-score { font-family: var(--font-mono); font-size: 12px; color: var(--text-muted); margin-top: 8px; }
+.hero-score b { color: var(--text); font-size: 22px; }
+.hero-blurb { max-width: 560px; color: var(--text-muted); font-size: 13px; line-height: 1.6; margin: 10px 0 0; }
+.hero-right { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--text-muted); }
+.hero-meta b { color: var(--text); font-family: var(--font-mono); }
+.overview-metrics { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
+.overview-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+.dim-list { display: flex; flex-direction: column; gap: 8px; }
+.dim-row { display: grid; grid-template-columns: 92px 1fr 78px; gap: 10px; align-items: center; font-size: 12px; }
+.dim-label { color: var(--text-muted); white-space: nowrap; }
+.dim-bar { height: 6px; background: rgba(255, 255, 255, 0.08); border-radius: 3px; overflow: hidden; }
+.dim-bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent-strong)); }
+.dim-num { font-family: var(--font-mono); font-size: 10.5px; color: var(--text-muted); text-align: right; white-space: nowrap; }
+.overview-table-wrap { overflow-x: auto; }
+.overview-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.overview-table th { text-align: left; font-weight: 500; color: var(--text-faint); font-size: 10.5px; padding: 4px 6px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.overview-table td { padding: 6px; border-bottom: 1px dashed var(--line); color: var(--text-muted); white-space: nowrap; }
+.overview-table td.ok { color: var(--accent-strong); }
+.overview-table td.bad { color: var(--danger); }
+
+@media (max-width: 900px) {
+  .overview-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .overview-grid { grid-template-columns: 1fr; }
+}
+@media (orientation: landscape) and (max-height: 560px) and (max-width: 980px) {
+  .overview-shell { gap: 10px; }
+  .overview-hero { padding: 14px 16px; }
+  .hero-level { font-size: 30px; }
+  .overview-metrics { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+  .overview-grid { grid-template-columns: 1fr 1fr; gap: 10px; }
+  .dim-row { grid-template-columns: 78px 1fr 64px; font-size: 10.5px; }
+}
+
 /* ── responsive ─────────────────────────────────────────────── */
 @media (max-width: 980px) {
   .workspace { grid-template-columns: minmax(0, 1fr); }
@@ -564,7 +610,7 @@ body::before {
   .brand-mark { width: 30px; height: 30px; font-size: 16px; border-radius: 8px; }
   .eyebrow { font-size: 8px; }
   .topbar h1 { font-size: 18px; margin-top: 0; }
-  .topbar-right { display: none; }
+  .topbar-right .rule-chip { display: none; }
   .workspace { grid-template-columns: minmax(0, 1.55fr) minmax(230px, 0.85fr); gap: 10px; }
   .main-col { gap: 8px; }
   .panel { padding: 9px 11px; border-radius: 12px; }

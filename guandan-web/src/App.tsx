@@ -8,6 +8,7 @@ import anchorsData from '../../guandan-core/data/anchors.json';
 import { COMBO_LABEL, candidateToCards, isRedCard, rankLabel, suitSymbol } from './labels';
 import { loadAttempts, saveAttempts, clearAttempts, type AttemptRecord } from './storage';
 import { summarize, evaluate as evaluateSummary, summarizeComboEval, ERROR_LABEL } from './stats';
+import Overview from './Overview';
 import './styles.css';
 
 interface Anchor { id: string; level: number; hand: string; expectedMinHands: number; tags: string[] }
@@ -231,6 +232,7 @@ export default function App() {
   const [attempts, setAttempts] = useState<AttemptRecord[]>(() => loadAttempts());
   const [startedAt, setStartedAt] = useState<number>(() => Date.now());
   const [questionNo, setQuestionNo] = useState(1);
+  const [view, setView] = useState<'train' | 'overview'>('train');
   const groupSeq = useRef(1);
   const dragRef = useRef<{ active: boolean; target: boolean }>({ active: false, target: false });
   const lastPointerDownRef = useRef(0);
@@ -449,15 +451,22 @@ export default function App() {
           <span className="brand-mark" aria-hidden>⧗</span>
           <div>
             <div className="eyebrow">GUANDAN · HAND DECOMPOSITION</div>
-            <h1>掼蛋拆牌训练</h1>
+            <h1>{view === 'overview' ? '掼蛋拆牌 · 水平总览' : '掼蛋拆牌训练'}</h1>
           </div>
         </div>
         <div className="topbar-right">
+          <nav className="view-tabs" aria-label="视图切换">
+            <button type="button" className={`view-tab${view === 'train' ? ' active' : ''}`} onClick={() => setView('train')}>训练台</button>
+            <button type="button" className={`view-tab${view === 'overview' ? ' active' : ''}`} onClick={() => setView('overview')}>水平总览</button>
+          </nav>
           <span className="rule-chip">官方规则 2022</span>
           <span className="rule-chip accent">夜间模式</span>
         </div>
       </header>
 
+      {view === 'overview' ? (
+        <Overview attempts={attempts} onBack={() => setView('train')} onClear={handleClearHistory} />
+      ) : (
       <main className="workspace">
         <section className="main-col">
           <div className="panel question-panel">
@@ -749,12 +758,16 @@ export default function App() {
               </ul>
             )}
 
-            {summary.total > 0 && (
-              <button type="button" className="link-btn clear-btn" onClick={handleClearHistory}>清空记录</button>
-            )}
+            <div className="stat-panel-links">
+              <button type="button" className="link-btn" onClick={() => setView('overview')}>查看水平总览 →</button>
+              {summary.total > 0 && (
+                <button type="button" className="link-btn" onClick={handleClearHistory}>清空记录</button>
+              )}
+            </div>
           </div>
         </aside>
       </main>
+      )}
     </div>
   );
 }

@@ -106,3 +106,88 @@ export function evaluate(s: AttemptSummary): { tone: 'empty' | 'great' | 'good' 
   }
   return { tone: 'warn', title: '先准后快', body: `最优率 ${rate}%，平均多拆 ${gap} 手。先找顺子、连对和炸弹，再补单牌。${streakPart}` };
 }
+
+export interface OverviewStats {
+  total: number;
+  valid: number;
+  optimal: number;
+  optimalRate: number;
+  avgGap: number;
+  avgValueGap: number;
+  avgTimeMs: number;
+  streak: number;
+  bestStreak: number;
+  dims: Array<{ label: string; value: number }>;
+  levelName: string;
+  levelScore: number;
+  levelBlurb: string;
+  comboStats: Array<ComboEvalStat & { rate: number }>;
+  recent: AttemptRecord[];
+}
+
+export function buildOverview(attempts: AttemptRecord[]): OverviewStats {
+  const s = summarize(attempts);
+  const validList = attempts.filter((a) => a.valid);
+  const avgValueGap = validList.length
+    ? validList.reduce((sum, a) => sum + (a.valueGap ?? 0), 0) / validList.length
+    : 0;
+
+  const handCtrl = s.valid ? Math.max(0, Math.min(100, Math.round(100 - s.avgGap * 25))) : 0;
+  const valueCtrl = s.valid ? Math.max(0, Math.min(100, Math.round(100 - Math.max(0, avgValueGap) * 3))) : 0;
+  const speed = validList.length
+    ? Math.max(0, Math.min(100, Math.round(100 - Math.max(0, s.avgTimeMs / 1000 - 4) * 6)))
+    : 0;
+  let stability = 0;
+  if (validList.length) {
+    const mean = s.avgGap;
+    const variance = validList.reduce((sum, a) => sum + (a.gap - mean) ** 2, 0) / validList.length;
+    stability = Math.max(0, Math.min(100, Math.round(100 - Math.sqrt(variance) * 35)));
+  }
+
+  const dims = [
+    { label: '最优率', value: s.optimalRate },
+    { label: '手数控制', value: handCtrl },
+    { label: '价值把握', value: valueCtrl },
+    { label: '稳定性', value: stability },
+    { label: '速度', value: speed },
+  ];
+  const levelScore = s.valid
+    ? Math.round(0.40 * s.optimalRate + 0.20 * handCtrl + 0.15 * valueCtrl + 0.15 * stability + 0.10 * speed)
+    : 0;
+
+  let levelName = '暂无数据';
+  let levelBlurb = '完成几道拆牌题后，这里会给出你的综合水平评估。';
+  if (s.total > 0 && s.total < 3) {
+    levelName = '样本不足';
+    levelBlurb = `已完成 ${s.total} 次提交，多练几题后评估更稳定。`;
+  } else if (s.total >= 3) {
+    if (levelScore >= 85) { levelName = '拆牌大师'; levelBlurb = '最优率与牌值判断都接近最优，可以挑战随机 27 张。'; }
+    else if (levelScore >= 70) { levelName = '拆牌高手'; levelBlurb = '手数与价值把控稳健，注意弱项牌型的回手细节。'; }
+    else if (levelScore >= 55) { levelName = '熟练'; levelBlurb = '基础拆牌成型，继续压缩手数差与价值差。'; }
+    else if (levelScore >= 40) { levelName = '进阶'; levelBlurb = '已入门，重点看「综合分最优」与「手数最少」方案的差别。'; }
+    else { levelName = '入门'; levelBlurb = '先熟悉牌型与最少手数，再尝试理解牌值与回手。'; }
+  }
+
+  const comboStats = summarizeComboEval(attempts).map((e) => ({
+    ...e,
+    rate: e.total ? Math.round((e.ok / e.total) * 100) : 0,
+  }));
+
+  return {
+    total: s.total,
+    valid: s.valid,
+    optimal: s.optimal,
+    optimalRate: s.optimalRate,
+    avgGap: s.avgGap,
+    avgValueGap,
+    avgTimeMs: s.avgTimeMs,
+    streak: s.streak,
+    bestStreak: s.bestStreak,
+    dims,
+    levelName,
+    levelScore,
+    levelBlurb,
+    comboStats,
+    recent: validList.slice(-20).reverse(),
+  };
+}

@@ -9,6 +9,7 @@ import { COMBO_LABEL, candidateToCards, isRedCard, rankLabel, suitSymbol } from 
 import { loadAttempts, saveAttempts, clearAttempts, type AttemptRecord } from './storage';
 import { summarize, evaluate as evaluateSummary, summarizeComboEval, ERROR_LABEL } from './stats';
 import Overview from './Overview';
+import Guide from './Guide';
 import ValueBreakdown from './ValueBreakdown';
 import './styles.css';
 
@@ -232,7 +233,7 @@ export default function App() {
   const [attempts, setAttempts] = useState<AttemptRecord[]>(() => loadAttempts());
   const [startedAt, setStartedAt] = useState<number>(() => Date.now());
   const [questionNo, setQuestionNo] = useState(1);
-  const [view, setView] = useState<'train' | 'overview'>('train');
+  const [view, setView] = useState<'train' | 'overview' | 'guide'>('train');
   const groupSeq = useRef(1);
   const dragRef = useRef<{ active: boolean; target: boolean }>({ active: false, target: false });
   const lastPointerDownRef = useRef(0);
@@ -455,13 +456,14 @@ export default function App() {
           <span className="brand-mark" aria-hidden>⧗</span>
           <div>
             <div className="eyebrow">GUANDAN · HAND DECOMPOSITION</div>
-            <h1>{view === 'overview' ? '掼蛋拆牌 · 水平总览' : '掼蛋拆牌训练'}</h1>
+            <h1>{view === 'overview' ? '掼蛋拆牌 · 水平总览' : view === 'guide' ? '掼蛋拆牌 · 口算速查' : '掼蛋拆牌训练'}</h1>
           </div>
         </div>
         <div className="topbar-right">
           <nav className="view-tabs" aria-label="视图切换">
             <button type="button" className={`view-tab${view === 'train' ? ' active' : ''}`} onClick={() => setView('train')}>训练台</button>
             <button type="button" className={`view-tab${view === 'overview' ? ' active' : ''}`} onClick={() => setView('overview')}>水平总览</button>
+            <button type="button" className={`view-tab${view === 'guide' ? ' active' : ''}`} onClick={() => setView('guide')}>口算速查</button>
           </nav>
           <span className="rule-chip">官方规则 2022</span>
           <span className="rule-chip accent">夜间模式</span>
@@ -470,6 +472,8 @@ export default function App() {
 
       {view === 'overview' ? (
         <Overview attempts={attempts} onBack={() => setView('train')} onClear={handleClearHistory} />
+      ) : view === 'guide' ? (
+        <Guide onBack={() => setView('train')} />
       ) : (
       <main className="workspace">
         <section className="main-col">
@@ -769,6 +773,7 @@ export default function App() {
 
             <div className="stat-panel-links">
               <button type="button" className="link-btn" onClick={() => setView('overview')}>查看水平总览 →</button>
+              <button type="button" className="link-btn" onClick={() => setView('guide')}>口算速查 →</button>
               {summary.total > 0 && (
                 <button type="button" className="link-btn" onClick={handleClearHistory}>清空记录</button>
               )}

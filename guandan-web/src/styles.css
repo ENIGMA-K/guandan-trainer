@@ -596,6 +596,18 @@ body::before {
 .overview-table td.ok { color: var(--accent-strong); }
 .overview-table td.bad { color: var(--danger); }
 
+/* ── 口算速查页 ─────────────────────────────────────────────── */
+.guide-formula { font-family: var(--font-mono); font-size: 15px; color: var(--text); margin-top: 6px; line-height: 1.6; }
+.guide-note { font-size: 11.5px; color: var(--text-muted); line-height: 1.6; margin: 8px 0 0; }
+.guide-text { font-size: 12.5px; color: var(--text-muted); line-height: 1.7; margin: 0; }
+.guide-text b { color: var(--text); }
+.guide-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.guide-chips span { border: 1px solid var(--line); border-radius: 999px; padding: 3px 9px; font-size: 11px; color: var(--text-muted); font-family: var(--font-mono); white-space: nowrap; }
+.guide-list { margin: 0; padding-left: 18px; color: var(--text-muted); font-size: 12.5px; line-height: 1.8; }
+.guide-list b { color: var(--text); }
+.guide-table th { white-space: nowrap; }
+.guide-table td { white-space: normal; }
+
 @media (max-width: 900px) {
   .overview-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .overview-grid { grid-template-columns: 1fr; }

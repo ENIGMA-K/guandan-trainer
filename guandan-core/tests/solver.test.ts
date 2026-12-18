@@ -61,10 +61,10 @@ describe('次目标 secondary（字典序）', () => {
     expect(res.secondaryValue).toBe(0);
   });
 
-  it('value：同手数下按 10·C + 60·B + 牌点', () => {
+  it('value：同手数下按综合价值（含组合基础）', () => {
     const res = solve(parseHand('S3 H3 C3 D3 S4 H4'), ctx, { k: 1, secondary: 'value' });
     expect(res.minHands).toBe(2);
-    expect(res.secondaryValue).toBe(60 + 3 + 4);
+    expect(res.secondaryValue).toBe(60 + 3 + 4 + 3); // 炸弹 + 对 4 组合基础
   });
 });
 
@@ -87,17 +87,17 @@ describe('综合分 objective=score（价值可权衡手数）', () => {
     const hand = parseHand('S2 C2 D2 SA HA');
     const res = solve(hand, ctx, { k: 1, objective: 'score' });
     expect(res.minHands).toBe(1);
-    expect(res.bestScore).toBe(-21);
+    expect(res.bestScore).toBe(-13);
     expect(res.solutions[0].length).toBe(2);
   });
 
   it('保留炸弹有时比少一手更好', () => {
-    // 手牌：5555 66 44；最少手数方案=三连对 445566 + 对5（2 手，价值 11）；
-    // 综合分最优=炸弹 5555 + 对4 + 对6（3 手，价值 65+4+6=75，综合分 −75 > −89）
+    // 手牌：5555 66 44；最少手数方案=三连对 445566 + 对5（2 手，价值 6+9+3+5=23 → −77）；
+    // 综合分最优=炸弹 5555 + 对4 + 对6（3 手，价值 65+4+6 + 3+3 = 81 → −69）
     const hand = parseHand('S5 H5 C5 D5 H6 H4 S6 C4');
     const res = solve(hand, ctx, { k: 1, objective: 'score' });
     expect(res.minHands).toBe(2);
-    expect(res.bestScore).toBe(-75);
+    expect(res.bestScore).toBe(-69);
     expect(res.solutions[0].length).toBe(3);
     expect(res.solutions[0].some((c) => c.type === 'bomb')).toBe(true);
   });

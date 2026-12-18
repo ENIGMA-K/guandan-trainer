@@ -5,7 +5,7 @@ import {
   priorityOf, bombPowerOf, isBombType, recognize, rankStrengthOf,
   type HandState,
 } from './rule';
-import { EVAL_WEIGHTS } from './evaluate';
+import { EVAL_WEIGHTS, GROUP_BASE, singleDebt } from './evaluate';
 
 export interface SolveOptions {
   readonly k?: number;
@@ -44,10 +44,23 @@ export function candidateRankValue(c: UsageCandidate, ctx: RuleContext): number 
   return rankStrengthOf(c.type, c.keyRank, ctx.level);
 }
 
+/** 组合层级基础值（v3） */
+export function candidateGroupBase(c: UsageCandidate): number {
+  return GROUP_BASE[c.type] ?? 0;
+}
+
+/** 单张碎片负债（v3） */
+export function candidateResidue(c: UsageCandidate, ctx: RuleContext): number {
+  if (c.type !== 'single') return 0;
+  return singleDebt(priorityOf(c.keyRank, ctx.level));
+}
+
 export function candidateValue(c: UsageCandidate, ctx: RuleContext): number {
   return EVAL_WEIGHTS.WC * candidateControlCount(c, ctx)
     + EVAL_WEIGHTS.WB * candidateBombValue(c)
-    + EVAL_WEIGHTS.WR * candidateRankValue(c, ctx);
+    + EVAL_WEIGHTS.WR * candidateRankValue(c, ctx)
+    + EVAL_WEIGHTS.WG * candidateGroupBase(c)
+    - EVAL_WEIGHTS.WS * candidateResidue(c, ctx);
 }
 
 function sortCands(cands: UsageCandidate[]): UsageCandidate[] {

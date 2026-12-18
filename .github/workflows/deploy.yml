@@ -23,13 +23,25 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: guandan-web/package-lock.json
+          cache-dependency-path: |
+            guandan-web/package-lock.json
+            guandan-game-web/package-lock.json
       - name: Install web deps
         working-directory: guandan-web
         run: npm ci
       - name: Build web
         working-directory: guandan-web
         run: npm run build
+      - name: Install game web deps
+        working-directory: guandan-game-web
+        run: npm ci
+      - name: Build game web
+        working-directory: guandan-game-web
+        run: npm run build
+      - name: Mount game web under /game/
+        run: |
+          mkdir -p guandan-web/dist/game
+          cp -R guandan-game-web/dist/. guandan-web/dist/game/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: guandan-web/dist

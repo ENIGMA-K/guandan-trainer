@@ -200,8 +200,8 @@ function GapChart({ points }: { points: ChartPoint[] }) {
       <polyline points={valLine} className="chart-line-val" />
       {points.map((p, i) => (
         <g key={p.id}>
-          <circle cx={x(i)} cy={yGap(p.gap)} r="2.6" className="chart-dot-gap"><title>{`手数差 ${p.gap}`}</title></circle>
-          <circle cx={x(i)} cy={yVal(p.valueGap)} r="2.6" className="chart-dot-val"><title>{`价值差 ${p.valueGap}`}</title></circle>
+          <circle cx={x(i)} cy={yGap(p.gap)} r="1.7" className="chart-dot-gap"><title>{`手数差 ${p.gap}`}</title></circle>
+          <circle cx={x(i)} cy={yVal(p.valueGap)} r="1.7" className="chart-dot-val"><title>{`价值差 ${p.valueGap}`}</title></circle>
         </g>
       ))}
     </svg>

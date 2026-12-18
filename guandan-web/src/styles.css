@@ -568,6 +568,7 @@ body::before {
 .dim-bar { height: 6px; background: rgba(255, 255, 255, 0.08); border-radius: 3px; overflow: hidden; }
 .dim-bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent-strong)); }
 .dim-num { font-family: var(--font-mono); font-size: 10.5px; color: var(--text-muted); text-align: right; white-space: nowrap; }
+.overview-shell .chart-svg { max-width: 680px; width: 100%; height: auto; }
 .overview-table-wrap { overflow-x: auto; }
 .overview-table { width: 100%; border-collapse: collapse; font-size: 12px; }
 .overview-table th { text-align: left; font-weight: 500; color: var(--text-faint); font-size: 10.5px; padding: 4px 6px; border-bottom: 1px solid var(--line); white-space: nowrap; }

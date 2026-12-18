@@ -1,0 +1,17 @@
+{
+  "version": "2026-12-18",
+  "variantId": "official",
+  "note": "合成锚点牌例（v0 校准用，非规则源牌例）。level 固定 2；H2 = 红桃级牌 = 逢人配。",
+  "anchors": [
+    { "id": "A1", "level": 2, "hand": "S3 S4 S5 S6 S7", "expectedMinHands": 1, "tags": ["straight"] },
+    { "id": "A2", "level": 2, "hand": "S3 H3 C3 S4 H4", "expectedMinHands": 1, "tags": ["full-house"] },
+    { "id": "A3", "level": 2, "hand": "S3 H3 S4 H4 C5 D5", "expectedMinHands": 1, "tags": ["consecutive-pairs"] },
+    { "id": "A4", "level": 2, "hand": "S5 H5 C5 S6 H6 C6", "expectedMinHands": 1, "tags": ["steel-plate"] },
+    { "id": "A5", "level": 2, "hand": "S3 H3 C3 D3", "expectedMinHands": 1, "tags": ["bomb"] },
+    { "id": "A6", "level": 2, "hand": "S3 S5 S7 S9 SJ", "expectedMinHands": 5, "tags": ["single"] },
+    { "id": "A7", "level": 2, "hand": "S3 H3 C3 D3 S4 H4 C4 D4", "expectedMinHands": 2, "tags": ["bomb"] },
+    { "id": "A8", "level": 2, "hand": "H2 S3 S4 S5 S6", "expectedMinHands": 1, "tags": ["wild", "straight"] },
+    { "id": "A9", "level": 2, "hand": "H2 S5 H5", "expectedMinHands": 1, "tags": ["wild", "triple"] },
+    { "id": "A10", "level": 2, "hand": "SJ SQ SK SA S10", "expectedMinHands": 1, "tags": ["straight", "ace-high"] }
+  ]
+}

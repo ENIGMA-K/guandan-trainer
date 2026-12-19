@@ -17,7 +17,7 @@ import { resolve } from 'node:path';
 import type { Card, ComboDesc, RuleContext, Suit } from '../src/types';
 import { identifyPlay } from '../src/game/plays';
 import {
-  buildCandidates, stateFeatures, STATE_DIM, INPUT_DIM, HIDDEN_DIM,
+  buildCandidates, stateFeatures, STATE_DIM, INPUT_DIM, HIDDEN_DIM, VALUE_HIDDEN,
   type LearnedWeights,
 } from '../src/game/aiLearned';
 import {
@@ -25,7 +25,7 @@ import {
   flattenGrads, unflattenWeights, Adam, weightCount,
 } from '../src/game/aiLearnedTrain';
 import { teamOf, type Seat } from '../src/game/types';
-import type { AiView } from '../src/game/aiView';
+import type { AiView, PublicAction } from '../src/game/aiView';
 import { LEARNED_WEIGHTS } from '../src/game/learnedWeights';
 
 function argNum(name: string, def: number): number {
@@ -188,6 +188,7 @@ export function replayRound(round: KscbRound): RoundReplay {
   let passCount = 0;
   const finished: Seat[] = [];
   const played: Card[] = []; // S4 记牌：已打出的牌（公开）
+  const history: PublicAction[] = []; // S5：公开逐手动作（与 aiViewOf 一致）
   let ended = false;
 
   for (const e of evs) {
@@ -206,11 +207,13 @@ export function replayRound(round: KscbRound): RoundReplay {
       handCounts: [hands[0].length, hands[1].length, hands[2].length, hands[3].length],
       finished: finished.slice(),
       played: played.slice(),
+      history: history.slice(),
     };
     const cands = buildCandidates(view, ctx);
     const state = stateFeatures(view, ctx);
 
     if (e.event_id === 4) {
+      history.push({ seat, kind: 'pass', cards: [], desc: null });
       if (!lastPlay) return { ...res, error: 'pass-when-leading' };
       const target = cands.findIndex((c) => c.pass);
       if (target >= 0) {
@@ -235,6 +238,7 @@ export function replayRound(round: KscbRound): RoundReplay {
     if (!take) return { ...res, error: 'play-not-in-hand' };
     const desc = identifyPlay(take.taken, ctx);
     if (!desc) return { ...res, error: 'illegal-play' };
+    history.push({ seat, kind: 'play', cards: take.taken, desc });
 
     let target = -1;
     for (let i = 0; i < cands.length; i++) {
@@ -291,14 +295,17 @@ function weightsToTs(w: LearnedWeights, meta: string): string {
   lines.push('');
   lines.push('export const LEARNED_WEIGHTS: LearnedWeights = {');
   lines.push(`  hidden: ${w.hidden},`);
+  lines.push(`  valueHidden: ${w.valueHidden},`);
   lines.push(`  inputDim: ${w.inputDim},`);
   lines.push(`  stateDim: ${w.stateDim},`);
   lines.push(`  w1: [${w.w1.map(fmt).join(',')}],`);
   lines.push(`  b1: [${w.b1.map(fmt).join(',')}],`);
   lines.push(`  w2: [${w.w2.map(fmt).join(',')}],`);
   lines.push(`  b2: ${fmt(w.b2)},`);
-  lines.push(`  wv: [${w.wv.map(fmt).join(',')}],`);
-  lines.push(`  bv: ${fmt(w.bv)},`);
+  lines.push(`  wv1: [${w.wv1.map(fmt).join(',')}],`);
+  lines.push(`  bv1: [${w.bv1.map(fmt).join(',')}],`);
+  lines.push(`  wv2: [${w.wv2.map(fmt).join(',')}],`);
+  lines.push(`  bv2: ${fmt(w.bv2)},`);
   lines.push('};');
   return `${lines.join('\n')}\n`;
 }
@@ -313,18 +320,20 @@ async function main(): Promise<void> {
   const seed = Math.floor(argNum('seed', 1));
   const outPath = resolve(process.cwd(), argStr('out', 'src/game/learnedWeights.ts'));
   const datasetPath = fileURLToPath(new URL('../../../../raw/datasets/guandan_matches.jsonl.gz', import.meta.url));
+  const hiddenArg = Math.max(1, Math.floor(argNum('hidden', HIDDEN_DIM)));
 
   let w: LearnedWeights;
   if (argStr('init', 'random') === 'current') {
     w = LEARNED_WEIGHTS;
   } else {
-    w = initLearnedWeights(HIDDEN_DIM, INPUT_DIM, STATE_DIM, (seed ^ 0x5bd1e995) >>> 0);
+    w = initLearnedWeights(hiddenArg, VALUE_HIDDEN, INPUT_DIM, STATE_DIM, (seed ^ 0x5bd1e995) >>> 0);
   }
   if (w.inputDim !== INPUT_DIM || w.stateDim !== STATE_DIM) {
     throw new Error(`权重维度 ${w.inputDim}/${w.stateDim} 与常量 ${INPUT_DIM}/${STATE_DIM} 不符`);
   }
   const hidden = w.hidden;
-  const adam = new Adam(lr, weightCount(hidden, INPUT_DIM, STATE_DIM));
+  const valueHidden = w.valueHidden;
+  const adam = new Adam(lr, weightCount(hidden, valueHidden, INPUT_DIM, STATE_DIM));
   const t0 = Date.now();
   console.log(`KSCB BC: matches=${matches} epochs=${epochs} batch=${batch} lr=${lr} hidden=${hidden}`);
 
@@ -343,7 +352,7 @@ async function main(): Promise<void> {
     const flush = (): void => {
       if (batchSamples === 0) return;
       const flat = flattenWeights(w);
-      const gflat = flattenGrads(grads, hidden, INPUT_DIM, STATE_DIM);
+      const gflat = flattenGrads(grads, hidden, valueHidden, INPUT_DIM, STATE_DIM);
       let norm2 = 0;
       for (let i = 0; i < gflat.length; i++) norm2 += gflat[i] * gflat[i];
       const norm = Math.sqrt(norm2);
@@ -352,7 +361,7 @@ async function main(): Promise<void> {
         for (let i = 0; i < gflat.length; i++) gflat[i] *= k;
       }
       adam.step(flat, gflat);
-      w = unflattenWeights(flat, hidden, INPUT_DIM, STATE_DIM);
+      w = unflattenWeights(flat, hidden, valueHidden, INPUT_DIM, STATE_DIM);
       grads = zeroGrads(w);
       batchMatches = 0;
       batchSamples = 0;

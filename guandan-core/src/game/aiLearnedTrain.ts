@@ -10,6 +10,7 @@ export const VALUE_LOSS_WEIGHT = 0.5;
 
 export function initLearnedWeights(
   hidden: number,
+  valueHidden: number,
   inputDim: number,
   stateDim: number,
   seed: number,
@@ -21,16 +22,26 @@ export function initLearnedWeights(
   for (let i = 0; i < w1.length; i++) w1[i] = (rnd() * 2 - 1) * limit1;
   const w2 = new Array<number>(hidden);
   for (let j = 0; j < hidden; j++) w2[j] = (rnd() * 2 - 1) * limit2;
+  // 价值头 MLP：stateDim → valueHidden(tanh) → 1
+  const vLimit1 = Math.sqrt(6 / (stateDim + valueHidden));
+  const wv1 = new Array<number>(valueHidden * stateDim);
+  for (let i = 0; i < wv1.length; i++) wv1[i] = (rnd() * 2 - 1) * vLimit1;
+  const vLimit2 = Math.sqrt(6 / (valueHidden + 1)) * 0.2;
+  const wv2 = new Array<number>(valueHidden);
+  for (let j = 0; j < valueHidden; j++) wv2[j] = (rnd() * 2 - 1) * vLimit2;
   return {
     hidden,
+    valueHidden,
     inputDim,
     stateDim,
     w1,
     b1: new Array<number>(hidden).fill(0),
     w2,
     b2: 0,
-    wv: new Array<number>(stateDim).fill(0),
-    bv: 0,
+    wv1,
+    bv1: new Array<number>(valueHidden).fill(0),
+    wv2,
+    bv2: 0,
   };
 }
 
@@ -39,8 +50,10 @@ export interface LearnedGrads {
   b1: number[];
   w2: number[];
   b2: number;
-  wv: number[];
-  bv: number;
+  wv1: number[];
+  bv1: number[];
+  wv2: number[];
+  bv2: number;
 }
 
 export function zeroGrads(w: LearnedWeights): LearnedGrads {
@@ -49,8 +62,10 @@ export function zeroGrads(w: LearnedWeights): LearnedGrads {
     b1: new Array<number>(w.hidden).fill(0),
     w2: new Array<number>(w.hidden).fill(0),
     b2: 0,
-    wv: new Array<number>(w.stateDim).fill(0),
-    bv: 0,
+    wv1: new Array<number>(w.valueHidden * w.stateDim).fill(0),
+    bv1: new Array<number>(w.valueHidden).fill(0),
+    wv2: new Array<number>(w.valueHidden).fill(0),
+    bv2: 0,
   };
 }
 
@@ -136,17 +151,35 @@ export function accumulatePolicyGrad(
   }
 }
 
-/** 价值头梯度：L_v = λ·0.5·(V(s) − ret)² */
+/** 价值头梯度（MLP）：L_v = λ·0.5·(V(s) − ret)² */
 export function accumulateValueGrad(
   w: LearnedWeights,
   g: LearnedGrads,
   state: readonly number[],
   ret: number,
 ): void {
-  const v = valueOf(w, state);
+  const V = w.valueHidden;
+  const S = w.stateDim;
+  const hs = new Array<number>(V);
+  let v = w.bv2;
+  for (let j = 0; j < V; j++) {
+    const row = j * S;
+    let z = w.bv1[j];
+    for (let i = 0; i < S; i++) z += w.wv1[row + i] * state[i];
+    const h = Math.tanh(z);
+    hs[j] = h;
+    v += w.wv2[j] * h;
+  }
   const dv = VALUE_LOSS_WEIGHT * (v - ret);
-  g.bv += dv;
-  for (let i = 0; i < w.stateDim; i++) g.wv[i] += dv * state[i];
+  g.bv2 += dv;
+  for (let j = 0; j < V; j++) {
+    g.wv2[j] += dv * hs[j];
+    const dz = dv * w.wv2[j] * (1 - hs[j] * hs[j]);
+    if (dz === 0) continue;
+    g.bv1[j] += dz;
+    const row = j * S;
+    for (let i = 0; i < S; i++) g.wv1[row + i] += dz * state[i];
+  }
 }
 
 /** 把一次决策的损失梯度累加进 g（策略 + 价值 = REINFORCE with baseline） */
@@ -161,42 +194,55 @@ export function accumulateDecisionGrad(
 
 // ── 扁平化（Adam 用） ─────────────────────────────────────
 
-export function weightCount(hidden: number, inputDim: number, stateDim: number): number {
-  return hidden * inputDim + hidden + hidden + 1 + stateDim + 1;
+export function weightCount(
+  hidden: number,
+  valueHidden: number,
+  inputDim: number,
+  stateDim: number,
+): number {
+  return hidden * inputDim + hidden + hidden + 1    // 策略 MLP：w1 b1 w2 b2
+    + valueHidden * stateDim + valueHidden          // 价值 MLP：wv1 bv1
+    + valueHidden + 1;                              //           wv2 bv2
 }
 
 export function flattenWeights(w: LearnedWeights): Float64Array {
-  const out = new Float64Array(weightCount(w.hidden, w.inputDim, w.stateDim));
+  const out = new Float64Array(weightCount(w.hidden, w.valueHidden, w.inputDim, w.stateDim));
   let o = 0;
   for (let i = 0; i < w.w1.length; i++) out[o++] = w.w1[i];
   for (let i = 0; i < w.b1.length; i++) out[o++] = w.b1[i];
   for (let i = 0; i < w.w2.length; i++) out[o++] = w.w2[i];
   out[o++] = w.b2;
-  for (let i = 0; i < w.wv.length; i++) out[o++] = w.wv[i];
-  out[o++] = w.bv;
+  for (let i = 0; i < w.wv1.length; i++) out[o++] = w.wv1[i];
+  for (let i = 0; i < w.bv1.length; i++) out[o++] = w.bv1[i];
+  for (let i = 0; i < w.wv2.length; i++) out[o++] = w.wv2[i];
+  out[o++] = w.bv2;
   return out;
 }
 
 export function flattenGrads(
   g: LearnedGrads,
   hidden: number,
+  valueHidden: number,
   inputDim: number,
   stateDim: number,
 ): Float64Array {
-  const out = new Float64Array(weightCount(hidden, inputDim, stateDim));
+  const out = new Float64Array(weightCount(hidden, valueHidden, inputDim, stateDim));
   let o = 0;
   for (let i = 0; i < g.w1.length; i++) out[o++] = g.w1[i];
   for (let i = 0; i < g.b1.length; i++) out[o++] = g.b1[i];
   for (let i = 0; i < g.w2.length; i++) out[o++] = g.w2[i];
   out[o++] = g.b2;
-  for (let i = 0; i < g.wv.length; i++) out[o++] = g.wv[i];
-  out[o++] = g.bv;
+  for (let i = 0; i < g.wv1.length; i++) out[o++] = g.wv1[i];
+  for (let i = 0; i < g.bv1.length; i++) out[o++] = g.bv1[i];
+  for (let i = 0; i < g.wv2.length; i++) out[o++] = g.wv2[i];
+  out[o++] = g.bv2;
   return out;
 }
 
 export function unflattenWeights(
   flat: ArrayLike<number>,
   hidden: number,
+  valueHidden: number,
   inputDim: number,
   stateDim: number,
 ): LearnedWeights {
@@ -208,15 +254,73 @@ export function unflattenWeights(
   const w2 = new Array<number>(hidden);
   for (let i = 0; i < w2.length; i++) w2[i] = flat[o++];
   const b2 = flat[o++];
-  const wv = new Array<number>(stateDim);
-  for (let i = 0; i < wv.length; i++) wv[i] = flat[o++];
-  const bv = flat[o++];
-  return { hidden, inputDim, stateDim, w1, b1, w2, b2, wv, bv };
+  const wv1 = new Array<number>(valueHidden * stateDim);
+  for (let i = 0; i < wv1.length; i++) wv1[i] = flat[o++];
+  const bv1 = new Array<number>(valueHidden);
+  for (let i = 0; i < bv1.length; i++) bv1[i] = flat[o++];
+  const wv2 = new Array<number>(valueHidden);
+  for (let i = 0; i < wv2.length; i++) wv2[i] = flat[o++];
+  const bv2 = flat[o++];
+  return { hidden, valueHidden, inputDim, stateDim, w1, b1, w2, b2, wv1, bv1, wv2, bv2 };
 }
 
-/** Adam 优化器（对扁平参数向量原地更新） */
+/**
+ * 零权重扩张（append-only 特征布局）：用于特征升级后仍从旧权重起步（--init current）。
+ * - state：旧 state 前缀原位保留，新 state 维置 0
+ * - 候选：旧候选列整体后移 (newStateDim − oldStateDim)，新候选维置 0
+ * - 价值头：valueHidden 行按旧列复制（state 同样前缀保留），新增列/新增行置 0
+ */
+export function resizeLearnedWeights(
+  old: LearnedWeights,
+  newStateDim: number,
+  newInputDim: number,
+  valueHidden: number,
+): LearnedWeights {
+  const oldCand = old.inputDim - old.stateDim;
+  const newCand = newInputDim - newStateDim;
+  if (newStateDim < old.stateDim || newCand < oldCand) {
+    throw new Error(
+      `resizeLearnedWeights: 只能扩张 (state ${old.stateDim}→${newStateDim}, cand ${oldCand}→${newCand})`,
+    );
+  }
+  const H = old.hidden;
+  const w1 = new Array<number>(H * newInputDim).fill(0);
+  for (let j = 0; j < H; j++) {
+    const oldRow = j * old.inputDim;
+    const newRow = j * newInputDim;
+    for (let i = 0; i < old.stateDim; i++) w1[newRow + i] = old.w1[oldRow + i];
+    for (let c = 0; c < oldCand; c++) w1[newRow + newStateDim + c] = old.w1[oldRow + old.stateDim + c];
+  }
+  const b1 = old.b1.slice();
+  const w2 = old.w2.slice();
+  const b2 = old.b2;
+
+  const V = valueHidden;
+  const wv1 = new Array<number>(V * newStateDim).fill(0);
+  const bv1 = new Array<number>(V).fill(0);
+  const wv2 = new Array<number>(V).fill(0);
+  const vCopy = Math.min(old.valueHidden, V);
+  for (let j = 0; j < vCopy; j++) {
+    const oldRow = j * old.stateDim;
+    const newRow = j * newStateDim;
+    for (let i = 0; i < old.stateDim; i++) wv1[newRow + i] = old.wv1[oldRow + i];
+    bv1[j] = old.bv1[j];
+    wv2[j] = old.wv2[j];
+  }
+  const bv2 = old.bv2;
+
+  return {
+    hidden: H,
+    valueHidden: V,
+    inputDim: newInputDim,
+    stateDim: newStateDim,
+    w1, b1, w2, b2, wv1, bv1, wv2, bv2,
+  };
+}
+
+/** Adam 优化器（对扁平参数向量原地更新；setLr 支持逐批 lr 调度如 cosine） */
 export class Adam {
-  private readonly lr: number;
+  private lr: number;
   private readonly beta1: number;
   private readonly beta2: number;
   private readonly eps: number;
@@ -231,6 +335,10 @@ export class Adam {
     this.eps = eps;
     this.m = new Float64Array(dim);
     this.v = new Float64Array(dim);
+  }
+
+  setLr(lr: number): void {
+    this.lr = lr;
   }
 
   step(params: Float64Array, grad: Float64Array): void {
@@ -257,9 +365,13 @@ export function numericalGrad(w: LearnedWeights, s: DecisionSample, eps = 1e-5):
   for (let i = 0; i < flat.length; i++) {
     const orig = flat[i];
     flat[i] = orig + eps;
-    const lp = decisionLoss(unflattenWeights(flat, w.hidden, w.inputDim, w.stateDim), s);
+    const lp = decisionLoss(
+      unflattenWeights(flat, w.hidden, w.valueHidden, w.inputDim, w.stateDim), s,
+    );
     flat[i] = orig - eps;
-    const lm = decisionLoss(unflattenWeights(flat, w.hidden, w.inputDim, w.stateDim), s);
+    const lm = decisionLoss(
+      unflattenWeights(flat, w.hidden, w.valueHidden, w.inputDim, w.stateDim), s,
+    );
     flat[i] = orig;
     out[i] = (lp - lm) / (2 * eps);
   }

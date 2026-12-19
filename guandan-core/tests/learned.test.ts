@@ -2,17 +2,18 @@ import { describe, it, expect } from 'vitest';
 import type { RuleContext } from '../src/types';
 import { newGame, applyGameAction } from '../src/game/game';
 import { validateDealAction } from '../src/game/flow';
+import { enumeratePlays } from '../src/game/plays';
 import { aiViewOf, type AiView } from '../src/game/aiView';
 import {
   learnedAction, stateFeatures, buildCandidates, softmax, candidateScore,
-  estimateHands,
-  STATE_DIM, ACTION_DIM, INPUT_DIM, HIDDEN_DIM, K_CANDIDATES,
+  estimateHands, valueOf,
+  STATE_DIM, ACTION_DIM, INPUT_DIM, HIDDEN_DIM, VALUE_HIDDEN, K_CANDIDATES,
 } from '../src/game/aiLearned';
 import { LEARNED_WEIGHTS } from '../src/game/learnedWeights';
 import { endgameChoose } from '../src/game/aiEndgame';
 import {
   initLearnedWeights, zeroGrads, accumulateDecisionGrad, decisionLoss,
-  flattenGrads, numericalGrad, weightCount,
+  flattenGrads, numericalGrad, weightCount, resizeLearnedWeights,
   type DecisionSample,
 } from '../src/game/aiLearnedTrain';
 
@@ -23,12 +24,16 @@ describe('学习型 AI · 特征与候选', () => {
     expect(LEARNED_WEIGHTS.stateDim).toBe(STATE_DIM);
     expect(LEARNED_WEIGHTS.inputDim).toBe(INPUT_DIM);
     expect(LEARNED_WEIGHTS.hidden).toBe(HIDDEN_DIM);
+    expect(LEARNED_WEIGHTS.valueHidden).toBe(VALUE_HIDDEN);
     expect(LEARNED_WEIGHTS.w1.length).toBe(HIDDEN_DIM * INPUT_DIM);
     expect(LEARNED_WEIGHTS.b1.length).toBe(HIDDEN_DIM);
     expect(LEARNED_WEIGHTS.w2.length).toBe(HIDDEN_DIM);
-    expect(LEARNED_WEIGHTS.wv.length).toBe(STATE_DIM);
-    expect(weightCount(HIDDEN_DIM, INPUT_DIM, STATE_DIM))
-      .toBe(HIDDEN_DIM * INPUT_DIM + HIDDEN_DIM + HIDDEN_DIM + 1 + STATE_DIM + 1);
+    expect(LEARNED_WEIGHTS.wv1.length).toBe(VALUE_HIDDEN * STATE_DIM);
+    expect(LEARNED_WEIGHTS.bv1.length).toBe(VALUE_HIDDEN);
+    expect(LEARNED_WEIGHTS.wv2.length).toBe(VALUE_HIDDEN);
+    expect(weightCount(HIDDEN_DIM, VALUE_HIDDEN, INPUT_DIM, STATE_DIM))
+      .toBe(HIDDEN_DIM * INPUT_DIM + HIDDEN_DIM + HIDDEN_DIM + 1
+        + VALUE_HIDDEN * STATE_DIM + VALUE_HIDDEN + VALUE_HIDDEN + 1);
   });
 
   it('状态 15 维 / 候选 21 维；领出候选合法；跟牌候选含过牌', () => {
@@ -60,6 +65,20 @@ describe('学习型 AI · 特征与候选', () => {
     for (const c of follow.slice(1)) {
       expect(validateDealAction(next, { kind: 'play', cards: c.option!.cards }, ctx1)).toBeNull();
     }
+  });
+
+  it('S6 候选多样化：enumeratePlays 的每种牌型都能在候选里找到（K=32）', () => {
+    const g = newGame({ mode: 'single', seed: 11, singleLevel: 5 });
+    const deal = g.deal!;
+    const ctx = ctxOf(deal.level);
+    const view = aiViewOf(deal, 0);
+    const types = new Set(enumeratePlays(view.hand, ctx).map((o) => o.desc.type));
+    expect(types.size).toBeGreaterThan(1);
+    const cands = buildCandidates(view, ctx);
+    const candTypes = new Set<string>();
+    for (const c of cands) if (c.option) candTypes.add(c.option.desc.type);
+    for (const t of types) expect(candTypes.has(t)).toBe(true);
+    expect(cands.length).toBeLessThanOrEqual(K_CANDIDATES);
   });
 
   it('softmax 归一且稳定（大分数不溢出）', () => {
@@ -106,7 +125,7 @@ describe('学习型 AI · 决策', () => {
 
 describe('学习型 AI · 训练数学（梯度检查）', () => {
   it('反向传播梯度与数值梯度一致', () => {
-    const w = initLearnedWeights(4, 6, 2, 12345);
+    const w = initLearnedWeights(4, 3, 6, 2, 12345);
     const s: DecisionSample = {
       state: [0.5, -0.25],
       feats: [
@@ -123,7 +142,7 @@ describe('学习型 AI · 训练数学（梯度检查）', () => {
 
     const grads = zeroGrads(w);
     accumulateDecisionGrad(w, grads, s);
-    const gflat = flattenGrads(grads, 4, 6, 2);
+    const gflat = flattenGrads(grads, 4, 3, 6, 2);
     const num = numericalGrad(w, s, 1e-5);
     expect(gflat.length).toBe(num.length);
 
@@ -135,13 +154,26 @@ describe('学习型 AI · 训练数学（梯度检查）', () => {
   });
 
   it('candidateScore 确定性且有限', () => {
-    const w = initLearnedWeights(4, 6, 2, 7);
+    const w = initLearnedWeights(4, 3, 6, 2, 7);
     const state = [0.3, -0.6];
     const cand = [0.2, 0.1, 0.4, -0.2, 0.5, 0.0];
     const s1 = candidateScore(w, state, cand);
     const s2 = candidateScore(w, state, cand);
     expect(s1).toBe(s2);
     expect(Number.isFinite(s1)).toBe(true);
+  });
+
+  it('resizeLearnedWeights：新特征为 0 时旧输入分数不变（append-only 扩张）', () => {
+    const w = initLearnedWeights(4, 3, 6, 2, 99); // hidden 4 · valueHidden 3 · input 6 · state 2（cand 4）
+    const state = [0.5, -0.25];
+    const cand = [0.1, 0.2, -0.3, 0.4];
+    const before = candidateScore(w, state, cand);
+    const r = resizeLearnedWeights(w, 4, 10, 3); // state 2→4 · input 6→10（cand 4→6）
+    const after = candidateScore(r, [0.5, -0.25, 0, 0], [0.1, 0.2, -0.3, 0.4, 0, 0]);
+    expect(after).toBeCloseTo(before, 10);
+    expect(valueOf(r, [0.5, -0.25, 0, 0])).toBeCloseTo(valueOf(w, [0.5, -0.25]), 10);
+    expect(r.w1.length).toBe(4 * 10);
+    expect(r.wv1.length).toBe(3 * 4);
   });
 });
 

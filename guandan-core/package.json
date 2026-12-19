@@ -8,7 +8,8 @@
     "cli": "tsx src/cli.ts",
     "ai:train": "tsx scripts/train-learned.ts",
     "ai:bench": "tsx scripts/bench-learned.ts",
-    "ai:kscb-bc": "tsx scripts/kscb-bc.ts"
+    "ai:kscb-bc": "tsx scripts/kscb-bc.ts",
+    "ai:snapshot": "tsx scripts/snapshot-weights.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

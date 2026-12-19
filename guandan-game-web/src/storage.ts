@@ -1,6 +1,6 @@
 // localStorage 持久化：副历史（总览）/ 最近对局完整记录（复盘）/ 累计对局
 
-import type { DealRecord, GameMode, Seat, TeamId } from '../../guandan-core/src/game/types';
+import type { AiPolicy, DealRecord, GameMode, Seat, TeamId } from '../../guandan-core/src/game/types';
 
 export interface DealHistoryEntry {
   readonly at: number;
@@ -74,23 +74,30 @@ export function clearStore(): void {
   }
 }
 
-// ── 用户偏好（页面侧边距，防刘海遮挡） ────────────────────
+// ── 用户偏好（页面侧边距防刘海遮挡 · AI 强度） ────────────
 
 export interface Prefs {
-  readonly sidePad: number; // px；0 = 默认（用 CSS 内置边距）
+  readonly sidePad: number;   // px；0 = 默认（用 CSS 内置边距）
+  readonly aiKind: AiPolicy;  // heuristic = 启发式（默认）；learned = 学习型（DanKS 式·轻量）
 }
 
 const PREF_KEY = 'guandan-game-prefs-v1';
 
+function defaultPrefs(): Prefs {
+  return { sidePad: 0, aiKind: 'heuristic' };
+}
+
 export function loadPrefs(): Prefs {
   try {
     const raw = localStorage.getItem(PREF_KEY);
-    if (!raw) return { sidePad: 0 };
+    if (!raw) return defaultPrefs();
     const parsed = JSON.parse(raw) as Partial<Prefs> | null;
     const n = Number(parsed?.sidePad);
-    return { sidePad: Number.isFinite(n) && n >= 0 && n <= 200 ? n : 0 };
+    const sidePad = Number.isFinite(n) && n >= 0 && n <= 200 ? n : 0;
+    const aiKind: AiPolicy = parsed?.aiKind === 'learned' ? 'learned' : 'heuristic';
+    return { sidePad, aiKind };
   } catch {
-    return { sidePad: 0 };
+    return defaultPrefs();
   }
 }
 

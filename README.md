@@ -9,9 +9,9 @@
 
 ## 目录
 
-- `guandan-core/` — 纯 TypeScript 核心：规则引擎（牌型 / 级牌 / 逢人配 / 顺子原牌点）、拆牌求解器（记忆化 + 综合分 objective）、评估（控制牌 / 炸弹价值 / 牌点价值 / 回手分）、**整局规则引擎**（`src/game/`：发牌 / 出牌轮转 / 接风 / 进贡还贡抗贡 / 升级过 A / 启发式 AI / 复盘）、测试（Vitest）
+- `guandan-core/` — 纯 TypeScript 核心：规则引擎（牌型 / 级牌 / 逢人配 / 顺子原牌点）、拆牌求解器（记忆化 + 综合分 objective）、评估（控制牌 / 炸弹价值 / 牌点价值 / 回手分）、**整局规则引擎**（`src/game/`：发牌 / 出牌轮转 / 接风 / 进贡还贡抗贡 / 升级过 A / 启发式 AI / **AiView 可观测信息掩码** / **学习型 AI（DanKS 式·轻量）** / 复盘）、测试（Vitest）
 - `guandan-web/` — React + Vite 拆牌练习界面：随机/锚点题、拖选分组、对比我的拆法与综合分最优/手数最少方案、逐手评价、历史曲线复盘
-- `guandan-game-web/` — React + Vite 全局训练界面：完整一局（2 → 过 A）+ 单副快速模式、四人两队牌桌（你 + 搭档 AI vs 2 对手 AI）、复盘时间轴 + 逐手 AI 建议、**AI 教练**（复盘页填 DeepSeek API Key，`deepseek-flash` 做单步分析 / 整副复盘）、总览（级数曲线 / 决策一致率）
+- `guandan-game-web/` — React + Vite 全局训练界面：完整一局（2 → 过 A）+ 单副快速模式、四人两队牌桌（你 + 搭档 AI vs 2 对手 AI）、复盘时间轴 + 逐手 AI 建议、**AI 教练**（复盘页填 DeepSeek API Key，`deepseek-flash` 做单步分析 / 整副复盘）、总览（级数曲线 / 决策一致率）、侧栏「AI 强度（三家）」：启发式（默认）/ 学习型（DanKS 式·实验）
 
 ## 本地开发
 
@@ -34,8 +34,20 @@ npm run dev
 ```bash
 cd guandan-core
 npm install
-npm test        # 规则 / 求解器 / 评估 / 整局 game 测试
+npm test        # 规则 / 求解器 / 评估 / 整局 game / 学习型 AI 测试
 ```
+
+## 学习型 AI（DanKS 式·轻量）
+
+```bash
+cd guandan-core
+npm run ai:train -- --deals 2000 --batch 16 --lr 0.003 --seed 1   # BC 热启动 + 自博弈 REINFORCE → 写回 src/game/learnedWeights.ts
+npm run ai:bench -- --deals 400                                    # 同 seed 单副对拍：学习型队 vs 启发式队
+```
+
+- 模型：候选条件化 MLP（36 → 32 → 1）+ 线性价值头；候选 = 启发式先验 top-K（K=16）+（跟牌时）过牌
+- AI 只看 `AiView`（自己手牌 / 待压牌 / 四家余牌数 / 已出完顺序 + 级牌）—— 声明见 `wiki/synthesis/学习型AI-DanKS式-轻量.md`
+- 网页侧栏「AI 强度（三家）」切换：启发式（默认）/ 学习型（实验）；提示与复盘建议仍为启发式
 
 ## 部署
 

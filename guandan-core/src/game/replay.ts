@@ -5,6 +5,7 @@ import { beats } from '../rule';
 import { applyDealAction } from './flow';
 import { enumeratePlays } from './plays';
 import { suggestAction, type AiAction } from './ai';
+import { aiViewOf } from './aiView';
 import type { DealAction, DealRecord, DealState, Seat } from './types';
 
 function ctxOf(level: number): RuleContext {
@@ -84,7 +85,7 @@ export function reviewDecisions(rec: DealRecord, humanSeat: Seat = 0): DecisionR
       : { kind: 'pass' };
 
     if (a.seat === humanSeat) {
-      const suggestion = suggestAction(state, humanSeat, ctx);
+      const suggestion = suggestAction(aiViewOf(state, humanSeat), ctx);
       const options = enumeratePlays(state.hands[humanSeat], ctx);
       const legalPlays = state.lastPlay
         ? options.filter((o) => beats(o.desc, state.lastPlay!.desc, ctx)).length

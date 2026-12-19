@@ -10,8 +10,10 @@ import {
 } from './tribute';
 import { computeDealResult } from './level';
 import { suggestAction } from './ai';
+import { learnedAction } from './aiLearned';
+import { aiViewOf } from './aiView';
 import type {
-  DealAction, DealRecord, DealResult, DealState, GameMode, GameState,
+  AiPolicy, DealAction, DealRecord, DealResult, DealState, GameMode, GameState,
   Seat, TeamId, TributeRecord, TributeReturn, TributeState,
 } from './types';
 
@@ -222,13 +224,14 @@ export function startNextDeal(game: GameState): GameState {
   return beginDeal(carried, game.result);
 }
 
-/** AI 走一步（当前行动座位不是人类时） */
-export function aiAct(game: GameState): GameState {
+/** AI 走一步（当前行动座位不是人类时）；policy 选择启发式或学习型策略，均只读 AiView */
+export function aiAct(game: GameState, policy: AiPolicy = 'heuristic'): GameState {
   if (game.phase !== 'playing' || !game.deal) return game;
   const deal = game.deal;
   if (deal.turn === 0) return game;
   const ctx = ctxOf(deal.level);
-  const action = suggestAction(deal, deal.turn, ctx);
+  const view = aiViewOf(deal, deal.turn);
+  const action = policy === 'learned' ? learnedAction(view, ctx) : suggestAction(view, ctx);
   const res = applyGameAction(game, action);
   if (res.error) {
     // 兜底：能过牌就过，否则说明状态有问题

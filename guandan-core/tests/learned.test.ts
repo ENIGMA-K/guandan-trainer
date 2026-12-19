@@ -1,0 +1,133 @@
+import { describe, it, expect } from 'vitest';
+import type { RuleContext } from '../src/types';
+import { newGame, applyGameAction } from '../src/game/game';
+import { validateDealAction } from '../src/game/flow';
+import { aiViewOf } from '../src/game/aiView';
+import {
+  learnedAction, stateFeatures, buildCandidates, softmax, candidateScore,
+  STATE_DIM, ACTION_DIM, INPUT_DIM, HIDDEN_DIM,
+} from '../src/game/aiLearned';
+import { LEARNED_WEIGHTS } from '../src/game/learnedWeights';
+import {
+  initLearnedWeights, zeroGrads, accumulateDecisionGrad, decisionLoss,
+  flattenGrads, numericalGrad, weightCount,
+  type DecisionSample,
+} from '../src/game/aiLearnedTrain';
+
+const ctxOf = (level: number): RuleContext => ({ level, variantId: 'official' });
+
+describe('学习型 AI · 特征与候选', () => {
+  it('权重维度与常量一致', () => {
+    expect(LEARNED_WEIGHTS.stateDim).toBe(STATE_DIM);
+    expect(LEARNED_WEIGHTS.inputDim).toBe(INPUT_DIM);
+    expect(LEARNED_WEIGHTS.hidden).toBe(HIDDEN_DIM);
+    expect(LEARNED_WEIGHTS.w1.length).toBe(HIDDEN_DIM * INPUT_DIM);
+    expect(LEARNED_WEIGHTS.b1.length).toBe(HIDDEN_DIM);
+    expect(LEARNED_WEIGHTS.w2.length).toBe(HIDDEN_DIM);
+    expect(LEARNED_WEIGHTS.wv.length).toBe(STATE_DIM);
+    expect(weightCount(HIDDEN_DIM, INPUT_DIM, STATE_DIM))
+      .toBe(HIDDEN_DIM * INPUT_DIM + HIDDEN_DIM + HIDDEN_DIM + 1 + STATE_DIM + 1);
+  });
+
+  it('状态 15 维 / 候选 21 维；领出候选合法；跟牌候选含过牌', () => {
+    const g = newGame({ mode: 'single', seed: 11, singleLevel: 5 });
+    const deal = g.deal!;
+    const ctx = ctxOf(deal.level);
+    const view = aiViewOf(deal, 0);
+    const state = stateFeatures(view, ctx);
+    expect(state.length).toBe(STATE_DIM);
+
+    const lead = buildCandidates(view, ctx);
+    expect(lead.length).toBeGreaterThan(0);
+    expect(lead.length).toBeLessThanOrEqual(16);
+    for (const c of lead) {
+      expect(c.pass).toBe(false);
+      expect(c.feat.length).toBe(ACTION_DIM);
+      expect(validateDealAction(deal, { kind: 'play', cards: c.option!.cards }, ctx)).toBeNull();
+    }
+
+    const act = learnedAction(view, ctx);
+    const res = applyGameAction(g, act);
+    expect(res.error).toBeNull();
+    const next = res.game.deal!;
+    const ctx1 = ctxOf(next.level);
+    const v1 = aiViewOf(next, next.turn);
+    const follow = buildCandidates(v1, ctx1);
+    expect(follow[0].pass).toBe(true);
+    for (const c of follow) expect(c.feat.length).toBe(ACTION_DIM);
+    for (const c of follow.slice(1)) {
+      expect(validateDealAction(next, { kind: 'play', cards: c.option!.cards }, ctx1)).toBeNull();
+    }
+  });
+
+  it('softmax 归一且稳定（大分数不溢出）', () => {
+    const p = softmax([1000, 1000, 1000]);
+    expect(p.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 10);
+    expect(p[0]).toBeCloseTo(1 / 3, 10);
+  });
+});
+
+describe('学习型 AI · 决策', () => {
+  it('learnedAction 合法且确定（同局面两次一致），四家学习型可打完一副', () => {
+    for (const seed of [1, 2, 3, 4, 5]) {
+      let cur = newGame({ mode: 'single', seed });
+      let guard = 0;
+      while (cur.phase === 'playing' && guard < 5000) {
+        guard += 1;
+        const deal = cur.deal!;
+        const ctx = ctxOf(deal.level);
+        const view = aiViewOf(deal, deal.turn);
+        const a1 = learnedAction(view, ctx);
+        const a2 = learnedAction(view, ctx);
+        expect(a2).toEqual(a1);
+        expect(validateDealAction(deal, a1, ctx)).toBeNull();
+        const res = applyGameAction(cur, a1);
+        expect(res.error).toBeNull();
+        cur = res.game;
+      }
+      expect(cur.phase).toBe('deal-end');
+      expect(cur.result).not.toBeNull();
+    }
+  });
+});
+
+describe('学习型 AI · 训练数学（梯度检查）', () => {
+  it('反向传播梯度与数值梯度一致', () => {
+    const w = initLearnedWeights(4, 6, 2, 12345);
+    const s: DecisionSample = {
+      state: [0.5, -0.25],
+      feats: [
+        [0.1, 0.2, -0.3, 0.4, 0.0, 0.8],
+        [-0.2, 0.5, 0.1, -0.4, 0.3, 0.0],
+        [0.7, -0.1, 0.25, 0.0, -0.5, 0.2],
+      ],
+      chosen: 1,
+      advantage: 0.75,
+      ret: 2,
+    };
+    const loss = decisionLoss(w, s);
+    expect(Number.isFinite(loss)).toBe(true);
+
+    const grads = zeroGrads(w);
+    accumulateDecisionGrad(w, grads, s);
+    const gflat = flattenGrads(grads, 4, 6, 2);
+    const num = numericalGrad(w, s, 1e-5);
+    expect(gflat.length).toBe(num.length);
+
+    let maxErr = 0;
+    for (let i = 0; i < num.length; i++) {
+      maxErr = Math.max(maxErr, Math.abs(gflat[i] - num[i]));
+    }
+    expect(maxErr).toBeLessThan(1e-4);
+  });
+
+  it('candidateScore 确定性且有限', () => {
+    const w = initLearnedWeights(4, 6, 2, 7);
+    const state = [0.3, -0.6];
+    const cand = [0.2, 0.1, 0.4, -0.2, 0.5, 0.0];
+    const s1 = candidateScore(w, state, cand);
+    const s2 = candidateScore(w, state, cand);
+    expect(s1).toBe(s2);
+    expect(Number.isFinite(s1)).toBe(true);
+  });
+});

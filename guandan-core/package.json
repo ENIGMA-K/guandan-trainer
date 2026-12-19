@@ -5,7 +5,9 @@
   "type": "module",
   "scripts": {
     "test": "vitest run",
-    "cli": "tsx src/cli.ts"
+    "cli": "tsx src/cli.ts",
+    "ai:train": "tsx scripts/train-learned.ts",
+    "ai:bench": "tsx scripts/bench-learned.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

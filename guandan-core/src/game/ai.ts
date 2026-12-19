@@ -1,10 +1,12 @@
 // 启发式 AI（3 家电脑玩家）+ 逐手建议（复盘用）
 // 不使用 solver（27 张手牌 solve ~1.8s 太慢），用 enumeratePlays + 简单规则，零延迟。
+// 只接受 AiView（可观测信息掩码）——不读其他家手牌 / 起手牌 / 历史动作。
 
 import type { Card, RuleContext } from '../types';
 import { beats, isBombType, rankStrengthOf, stateFromCards } from '../rule';
 import { enumeratePlays, type PlayOption } from './plays';
-import { partnerOf, type DealState, type Seat } from './types';
+import { partnerOf } from './types';
+import type { AiView } from './aiView';
 
 export type AiAction =
   | { readonly kind: 'play'; readonly cards: readonly Card[] }
@@ -15,7 +17,7 @@ function strengthOf(o: PlayOption, ctx: RuleContext): number {
 }
 
 /** 手里自然同点 ≥4 张的牌点（拆了会拆炸弹） */
-function naturalBombRanks(hand: readonly Card[], ctx: RuleContext): ReadonlySet<number> {
+export function naturalBombRanks(hand: readonly Card[], ctx: RuleContext): ReadonlySet<number> {
   const st = stateFromCards(hand, ctx);
   const byRank = new Map<number, number>();
   for (let i = 0; i < 52; i++) {
@@ -29,19 +31,19 @@ function naturalBombRanks(hand: readonly Card[], ctx: RuleContext): ReadonlySet<
   return out;
 }
 
-function usesRank(o: PlayOption, rank: number): number {
+export function usesRank(o: PlayOption, rank: number): number {
   let n = 0;
   for (let si = 0; si < 4; si++) n += o.use[si * 13 + (rank - 2)] ?? 0;
   return n;
 }
 
-function breaksBomb(o: PlayOption, bombRanks: ReadonlySet<number>): boolean {
+export function breaksBomb(o: PlayOption, bombRanks: ReadonlySet<number>): boolean {
   if (o.desc.type === 'bomb' && bombRanks.has(o.desc.keyRank)) return false;
   for (const rank of bombRanks) if (usesRank(o, rank) > 0) return true;
   return false;
 }
 
-function leadCost(o: PlayOption, ctx: RuleContext, bombRanks: ReadonlySet<number>): number {
+export function leadCost(o: PlayOption, ctx: RuleContext, bombRanks: ReadonlySet<number>): number {
   return (isBombType(o.desc.type) ? 10000 : 0)
     + (breaksBomb(o, bombRanks) ? 5000 : 0)
     + o.wildUse * 400
@@ -49,7 +51,7 @@ function leadCost(o: PlayOption, ctx: RuleContext, bombRanks: ReadonlySet<number
     - o.desc.size * 8;
 }
 
-function beatCost(o: PlayOption, ctx: RuleContext, bombRanks: ReadonlySet<number>): number {
+export function beatCost(o: PlayOption, ctx: RuleContext, bombRanks: ReadonlySet<number>): number {
   return (isBombType(o.desc.type) ? 10000 : 0)
     + (breaksBomb(o, bombRanks) ? 5000 : 0)
     + o.wildUse * 400
@@ -60,16 +62,16 @@ function beatCost(o: PlayOption, ctx: RuleContext, bombRanks: ReadonlySet<number
 const byCost = (ctx: RuleContext, bombRanks: ReadonlySet<number>) =>
   (a: PlayOption, b: PlayOption): number => beatCost(a, ctx, bombRanks) - beatCost(b, ctx, bombRanks);
 
-/** 给当前行动座位（deal.turn）的启发式建议 */
-export function suggestAction(deal: DealState, seat: Seat, ctx: RuleContext): AiAction {
-  const hand = deal.hands[seat];
+/** 给 view.seat 的启发式建议（只读 AiView：自己手牌 / 待压牌 / 余牌数 / 已出完 + 级牌） */
+export function suggestAction(view: AiView, ctx: RuleContext): AiAction {
+  const hand = view.hand;
   if (hand.length === 0) return { kind: 'pass' };
   const options = enumeratePlays(hand, ctx);
   if (options.length === 0) return { kind: 'pass' };
   const bombRanks = naturalBombRanks(hand, ctx);
   const finishOpts = options.filter((o) => o.cards.length === hand.length);
 
-  if (!deal.lastPlay) {
+  if (!view.lastPlay) {
     // ── 领出 ──
     if (finishOpts.length > 0) {
       finishOpts.sort((a, b) => leadCost(a, ctx, bombRanks) - leadCost(b, ctx, bombRanks));
@@ -79,7 +81,7 @@ export function suggestAction(deal: DealState, seat: Seat, ctx: RuleContext): Ai
     return { kind: 'play', cards: sorted[0].cards };
   }
 
-  const target = deal.lastPlay;
+  const target = view.lastPlay;
   const beating = options.filter((o) => beats(o.desc, target.desc, ctx));
   if (beating.length === 0) return { kind: 'pass' };
 
@@ -91,7 +93,7 @@ export function suggestAction(deal: DealState, seat: Seat, ctx: RuleContext): Ai
   }
 
   // 不压对家
-  if (target.seat === partnerOf(seat)) return { kind: 'pass' };
+  if (target.seat === partnerOf(view.seat)) return { kind: 'pass' };
 
   // 非炸弹的压法里优先不拆炸弹的
   const nonBomb = beating.filter((o) => !isBombType(o.desc.type));
@@ -103,7 +105,7 @@ export function suggestAction(deal: DealState, seat: Seat, ctx: RuleContext): Ai
   }
 
   // 只剩炸弹：对手快出完 / 自己快出完时才炸
-  const oppLeft = deal.hands[target.seat].length;
+  const oppLeft = view.handCounts[target.seat];
   if (oppLeft <= 6 || hand.length <= 6) {
     beating.sort(byCost(ctx, bombRanks));
     return { kind: 'play', cards: beating[0].cards };

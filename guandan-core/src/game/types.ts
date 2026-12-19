@@ -118,6 +118,8 @@ export interface DealRecord {
 }
 
 export type GameMode = 'full' | 'single';
+/** AI 策略：heuristic = 规则启发式（默认）；learned = 学习型（DanKS 式·轻量，见 aiLearned.ts） */
+export type AiPolicy = 'heuristic' | 'learned';
 export type GamePhase = 'tribute' | 'playing' | 'deal-end' | 'game-end';
 
 export interface GameState {

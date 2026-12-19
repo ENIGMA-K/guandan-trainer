@@ -12,6 +12,7 @@ import {
   newGame, applyGameAction, startNextDeal, submitReturn, aiAct,
 } from '../src/game/game';
 import { suggestAction } from '../src/game/ai';
+import { aiViewOf } from '../src/game/aiView';
 import { dealHands } from '../src/game/deal';
 
 const ctx = (level: number): RuleContext => ({ level, variantId: 'official' });
@@ -324,6 +325,39 @@ describe('dealHands', () => {
   });
 });
 
+// ── AiView 掩码（AI 可观测信息） ─────────────────────────────
+describe('AiView 掩码', () => {
+  it('aiViewOf 只含可观测字段（seat / hand / lastPlay / handCounts / finished）', () => {
+    const g = newGame({ mode: 'full', seed: 5 });
+    const deal = g.deal!;
+    const view = aiViewOf(deal, 1);
+    expect(view.seat).toBe(1);
+    expect(view.hand).toBe(deal.hands[1]);
+    expect(view.lastPlay).toBeNull();
+    expect(view.handCounts).toEqual([27, 27, 27, 27]);
+    expect(view.finished).toEqual([]);
+    expect('hands' in view).toBe(false);
+    expect('openingHands' in view).toBe(false);
+    expect('records' in view).toBe(false);
+    expect(Object.keys(view).sort()).toEqual(['finished', 'hand', 'handCounts', 'lastPlay', 'seat']);
+  });
+
+  it('余牌数 / 待压牌 随局面更新', () => {
+    const g0 = newGame({ mode: 'single', seed: 7, singleLevel: 2 });
+    const deal0 = g0.deal!;
+    const act = suggestAction(aiViewOf(deal0, 0), ctx(deal0.level));
+    expect(act.kind).toBe('play');
+    const res = applyGameAction(g0, act);
+    expect(res.error).toBeNull();
+    const d1 = res.game.deal!;
+    const v1 = aiViewOf(d1, 1);
+    expect(v1.lastPlay).not.toBeNull();
+    expect(v1.lastPlay!.seat).toBe(0);
+    expect(v1.handCounts[0]).toBe(act.kind === 'play' ? 27 - act.cards.length : 27);
+    expect(v1.handCounts[1]).toBe(27);
+  });
+});
+
 // ── 全 AI 模拟整局 ─────────────────────────────────────────
 function playAll(game: GameState): GameState {
   let g = game;
@@ -333,7 +367,7 @@ function playAll(game: GameState): GameState {
     if (g.phase === 'playing') {
       const deal = g.deal!;
       if (deal.turn === 0) {
-        const act = suggestAction(deal, 0, { level: deal.level, variantId: 'official' });
+        const act = suggestAction(aiViewOf(deal, 0), { level: deal.level, variantId: 'official' });
         const res = applyGameAction(g, act);
         expect(res.error).toBeNull();
         g = res.game;

@@ -73,3 +73,6 @@ export function cardsText(cards: readonly Card[], level: number): string {
 
 /** 级牌选项 2..A */
 export const LEVEL_OPTIONS: readonly number[] = Array.from({ length: 13 }, (_, i) => i + 2);
+
+/** 页面侧边距可选值（px） */
+export const SIDE_PAD_OPTIONS: readonly number[] = [12, 24, 32, 40, 48, 64];

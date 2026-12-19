@@ -796,7 +796,7 @@ body::before {
 
 /* ── 响应式 ───────────────────────────────────────────────── */
 @media (max-width: 560px) {
-  .table-grid { grid-template-columns: 72px minmax(0, 1fr) 72px; gap: 5px; }
+  .table-grid { grid-template-columns: 56px minmax(0, 1fr) 56px; gap: 5px; }
   .seat-slot.slot-top, .seat-slot.slot-bottom { width: min(200px, 88%); }
   .seat-box { padding: 4px 7px; min-height: 52px; }
   .seat-name { font-size: 11px; }
@@ -813,4 +813,101 @@ body::before {
   .trick-zone { min-height: 64px; padding: 4px; }
   .order-list { margin-top: 6px; }
   .step-controls { gap: 5px; }
+}
+
+/* ══ 本圈出牌（四家同时展示，含「不出」） ═══════════════════════ */
+.trick-log {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  width: 100%;
+  align-items: stretch;
+}
+.trick-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 3px;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 4px 4px 5px;
+  background: rgba(0, 0, 0, 0.18);
+}
+.trick-item.top { border-color: var(--accent); background: var(--accent-soft); }
+.trick-item-head { display: flex; gap: 4px; align-items: baseline; justify-content: center; flex-wrap: wrap; }
+.trick-item-seat { font-size: 10px; color: var(--text-muted); white-space: nowrap; }
+.trick-item.top .trick-item-seat { color: var(--accent-strong); font-weight: 600; }
+.trick-item-type { font-size: 9px; color: var(--accent-strong); white-space: nowrap; }
+.trick-item-none { font-size: 11px; color: var(--text-faint); }
+.trick-item-pass {
+  font-size: 11px;
+  color: var(--text-faint);
+  border: 1px dashed var(--line-strong);
+  border-radius: 4px;
+  padding: 0 5px;
+  white-space: nowrap;
+}
+.trick-item .combo-cards-stack { max-width: 100%; overflow-x: auto; padding-bottom: 1px; }
+
+@media (max-width: 560px) {
+  .trick-log { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+  .trick-item { padding: 3px 3px 4px; }
+}
+
+/* ── 页面侧边距设置（--side-pad 由 App 写入，防刘海 / 挖孔遮挡） ── */
+.app-shell {
+  --pad-x-base: 26px;
+  padding-left: max(var(--pad-x-base), var(--side-pad, 0px), env(safe-area-inset-left));
+  padding-right: max(var(--pad-x-base), var(--side-pad, 0px), env(safe-area-inset-right));
+}
+@media (max-width: 560px) {
+  .app-shell { --pad-x-base: 14px; }
+}
+@media (orientation: landscape) and (max-height: 560px) and (max-width: 980px) {
+  .app-shell { --pad-x-base: 12px; }
+  .app-shell.view-table { --pad-x-base: 6px; }
+}
+
+.pad-setting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--line);
+  font-size: 12px;
+  color: var(--text);
+}
+.pad-setting-label { display: flex; flex-direction: column; gap: 2px; }
+.pad-setting-sub { font-size: 10.5px; color: var(--text-faint); }
+
+/* ── 手机横版：全屏牌桌（隐藏标题栏 / 侧栏 / 多信息条） ──────── */
+@media (orientation: landscape) and (max-height: 560px) and (max-width: 980px) {
+  .app-shell.view-table {
+    max-width: none;
+    padding-top: max(4px, env(safe-area-inset-top));
+    padding-bottom: max(6px, env(safe-area-inset-bottom));
+  }
+  .app-shell.view-table .topbar { display: none; }
+  .app-shell.view-table .workspace { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .app-shell.view-table .side-col { display: none; }
+  .app-shell.view-table .main-col { gap: 5px; }
+  .app-shell.view-table .question-meta { display: none; }
+  .app-shell.view-table .table-panel .panel-head { margin-bottom: 3px; }
+  .app-shell.view-table .table-panel .panel-head .toolbar { display: none; }
+  .app-shell.view-table .table-panel .panel-head .eyebrow { font-size: 8px; }
+  .app-shell.view-table .panel { padding: 5px 8px; border-radius: 10px; }
+  .app-shell.view-table .hand-panel .panel-head { margin-bottom: 2px; }
+  .app-shell.view-table .hand.stack { min-height: 44px; padding: 8px 8px 6px; }
+  .app-shell.view-table .actions { margin-top: 4px; gap: 5px; }
+  .app-shell.view-table .action-hint { display: none; }
+  .app-shell.view-table .seat-box { min-height: 38px; padding: 2px 5px; }
+  .app-shell.view-table .trick-zone { min-height: 46px; padding: 3px 6px; gap: 3px; }
+  .app-shell.view-table .trick-log { gap: 4px; }
+  .app-shell.view-table .trick-item { padding: 2px 3px 3px; gap: 1px; }
+  .app-shell.view-table .trick-item-head { flex-wrap: nowrap; }
+  .app-shell.view-table .trick-item .combo-cards-stack { overflow-x: hidden; }
 }

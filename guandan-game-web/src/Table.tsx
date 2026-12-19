@@ -188,7 +188,10 @@ export default function Table(p: TableProps) {
   );
 }
 
-function lastActionOf(deal: DealState, seat: Seat): PlayRecord | null {
+const SEAT_ORDER: readonly Seat[] = [0, 1, 2, 3];
+
+/** 本圈里该座位最近的一次动作（出牌 / 过牌）；本圈尚未行动 → null */
+function trickActionOf(deal: DealState, seat: Seat): PlayRecord | null {
   for (let i = deal.records.length - 1; i >= 0; i--) {
     const r = deal.records[i];
     if (r.trickNo !== deal.trickNo) break;
@@ -201,7 +204,6 @@ function SeatBox({ seat, deal }: { seat: Seat; deal: DealState }) {
   const count = deal.hands[seat].length;
   const active = !deal.ended && deal.turn === seat;
   const finishedIdx = deal.finished.indexOf(seat);
-  const last = lastActionOf(deal, seat);
   return (
     <div className={`seat-box${active ? ' active' : ''}${finishedIdx >= 0 ? ' done' : ''}`}>
       <div className="seat-head">
@@ -218,34 +220,46 @@ function SeatBox({ seat, deal }: { seat: Seat; deal: DealState }) {
           </>
         )}
       </div>
-      <div className="seat-last">
-        {last
-          ? last.kind === 'pass'
-            ? '过'
-            : `出 · ${last.combo ? COMBO_LABEL[last.combo.type] : '牌'}`
-          : ''}
-      </div>
     </div>
   );
 }
 
+/** 本圈出牌：四家同时展示（出牌 → 牌面，过牌 → 不出；待压的一家高亮） */
 function Board({ deal, level }: { deal: DealState; level: number }) {
+  const trickActs = SEAT_ORDER.map((s) => ({ seat: s, rec: trickActionOf(deal, s) }));
+  const hasAny = trickActs.some((t) => t.rec !== null);
   return (
     <div className="table-grid">
       <div className="seat-slot slot-top"><SeatBox seat={2} deal={deal} /></div>
       <div className="seat-slot slot-left"><SeatBox seat={3} deal={deal} /></div>
       <div className="trick-zone">
-        {deal.lastPlay ? (
-          <>
-            <div className="trick-who">
-              <span className="eyebrow">{SEAT_NAME[deal.lastPlay.seat]} 出</span>
-              <span className="trick-type">{COMBO_LABEL[deal.lastPlay.desc.type]}</span>
-            </div>
-            <CardsStack cards={deal.lastPlay.cards} level={level} />
-          </>
-        ) : (
+        {hasAny && (
+          <div className="trick-log" aria-label="本圈各家出牌">
+            {trickActs.map(({ seat, rec }) => {
+              const isTop = rec?.kind === 'play' && deal.lastPlay?.seat === seat;
+              return (
+                <div key={seat} className={`trick-item${isTop ? ' top' : ''}`}>
+                  <div className="trick-item-head">
+                    <span className="trick-item-seat">{SEAT_NAME[seat]}</span>
+                    {isTop && rec?.combo && (
+                      <span className="trick-item-type">{COMBO_LABEL[rec.combo.type]}</span>
+                    )}
+                  </div>
+                  {rec === null ? (
+                    <span className="trick-item-none">—</span>
+                  ) : rec.kind === 'pass' ? (
+                    <span className="trick-item-pass">不出</span>
+                  ) : (
+                    <CardsStack cards={rec.cards ?? []} level={level} />
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+        {!deal.lastPlay && (
           <div className="trick-empty">
-            {deal.ended ? '本副结束' : `${seatLabel(deal.turn)} 领出`}
+            {deal.ended ? '本副结束' : `第 ${deal.trickNo} 圈 · ${seatLabel(deal.turn)} 领出`}
           </div>
         )}
       </div>

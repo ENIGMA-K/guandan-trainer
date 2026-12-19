@@ -1,6 +1,6 @@
 // 掼蛋全局训练 — 应用主体：视图切换 / 游戏状态机 / AI 回合驱动 / 持久化
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { GameMode, GameState } from '../../guandan-core/src/game/types';
 import {
   newGame, applyGameAction, startNextDeal, submitReturn, aiAct,
@@ -11,10 +11,10 @@ import Table from './Table';
 import Replay from './Replay';
 import Overview from './Overview';
 import {
-  clearStore, loadStore, saveStore,
-  type DealHistoryEntry, type Store, type StoredGame,
+  clearStore, loadStore, saveStore, loadPrefs, savePrefs,
+  type DealHistoryEntry, type Prefs, type Store, type StoredGame,
 } from './storage';
-import { TEAM_LABEL, cardsText, levelLabel } from './labels';
+import { SIDE_PAD_OPTIONS, TEAM_LABEL, cardsText, levelLabel } from './labels';
 import './styles.css';
 
 type View = 'table' | 'replay' | 'overview';
@@ -36,6 +36,7 @@ export default function App() {
   const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set<string>());
   const [message, setMessage] = useState<string | null>(null);
   const [hint, setHint] = useState<AiAction | null>(null);
+  const [prefs, setPrefs] = useState<Prefs>(() => loadPrefs());
   const recordedRef = useRef<string>('');
 
   // ── AI 回合驱动：非人类座位时延迟自动出牌 ──
@@ -206,6 +207,12 @@ export default function App() {
     setStore(loadStore());
   }
 
+  function handleSidePad(v: number): void {
+    const next: Prefs = { sidePad: v };
+    setPrefs(next);
+    savePrefs(next);
+  }
+
   const hintText = useMemo(() => {
     if (!hint || game.phase !== 'playing' || !game.deal) return null;
     if (hint.kind === 'pass') return 'AI 建议：过牌';
@@ -215,7 +222,10 @@ export default function App() {
   const currentLevel = game.deal?.level ?? game.tribute?.level ?? game.levels[game.levelOwner];
 
   return (
-    <div className="app-shell">
+    <div
+      className={`app-shell view-${view}`}
+      style={{ '--side-pad': `${prefs.sidePad}px` } as CSSProperties}
+    >
       <header className="topbar">
         <div className="brand">
           <span className="brand-mark" aria-hidden>⧗</span>
@@ -240,7 +250,13 @@ export default function App() {
       {view === 'replay' ? (
         <Replay games={store.games} onBack={() => setView('table')} />
       ) : view === 'overview' ? (
-        <Overview store={store} onBack={() => setView('table')} onClear={handleClearStore} />
+        <Overview
+          store={store}
+          sidePad={prefs.sidePad}
+          onSidePad={handleSidePad}
+          onBack={() => setView('table')}
+          onClear={handleClearStore}
+        />
       ) : (
         <main className="workspace">
           <section className="main-col">
@@ -302,7 +318,26 @@ export default function App() {
                 <li>点手牌选中，点「出牌」打出；不想跟就点「过牌」。</li>
                 <li>拿不准时点「提示」，会给出 AI 建议（并自动选中）。</li>
                 <li>打完一副点「看复盘」：时间轴回放 + 逐手建议。</li>
+                <li>手机横版自动<b>全屏牌桌</b>；转回竖屏恢复导航。</li>
               </ul>
+
+              <label className="pad-setting">
+                <span className="pad-setting-label">
+                  页面侧边距
+                  <span className="pad-setting-sub">防手机刘海遮挡</span>
+                </span>
+                <select
+                  className="select narrow"
+                  aria-label="页面侧边距"
+                  value={prefs.sidePad}
+                  onChange={(e) => handleSidePad(Number(e.target.value))}
+                >
+                  <option value={0}>默认</option>
+                  {SIDE_PAD_OPTIONS.map((v) => (
+                    <option key={v} value={v}>{v}px</option>
+                  ))}
+                </select>
+              </label>
             </div>
           </aside>
         </main>

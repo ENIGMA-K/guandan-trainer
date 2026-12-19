@@ -3,10 +3,12 @@
 import { useMemo } from 'react';
 import { buildGameStats } from './stats';
 import type { Store } from './storage';
-import { TEAM_LABEL, levelLabel } from './labels';
+import { SIDE_PAD_OPTIONS, TEAM_LABEL, levelLabel } from './labels';
 
 interface OverviewProps {
   readonly store: Store;
+  readonly sidePad: number;
+  readonly onSidePad: (v: number) => void;
   readonly onBack: () => void;
   readonly onClear: () => void;
 }
@@ -66,7 +68,7 @@ function LevelChart({ points }: { points: Array<{ mine: number; theirs: number }
   );
 }
 
-export default function Overview({ store, onBack, onClear }: OverviewProps) {
+export default function Overview({ store, sidePad, onSidePad, onBack, onClear }: OverviewProps) {
   const s = useMemo(() => buildGameStats(store), [store]);
   const empty = s.totalDeals === 0 && s.fullGames === 0;
 
@@ -153,6 +155,30 @@ export default function Overview({ store, onBack, onClear }: OverviewProps) {
           </section>
         </>
       )}
+
+      <section className="panel">
+        <div className="panel-head">
+          <span className="eyebrow">设置</span>
+          <span className="eyebrow">SETTINGS</span>
+        </div>
+        <label className="pad-setting">
+          <span className="pad-setting-label">
+            页面侧边距
+            <span className="pad-setting-sub">防手机刘海 / 挖孔遮挡；横版全屏打牌时同样生效</span>
+          </span>
+          <select
+            className="select narrow"
+            aria-label="页面侧边距"
+            value={sidePad}
+            onChange={(e) => onSidePad(Number(e.target.value))}
+          >
+            <option value={0}>默认</option>
+            {SIDE_PAD_OPTIONS.map((v) => (
+              <option key={v} value={v}>{v}px</option>
+            ))}
+          </select>
+        </label>
+      </section>
     </main>
   );
 }

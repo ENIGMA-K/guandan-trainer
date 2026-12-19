@@ -73,3 +73,31 @@ export function clearStore(): void {
     /* ignore */
   }
 }
+
+// ── 用户偏好（页面侧边距，防刘海遮挡） ────────────────────
+
+export interface Prefs {
+  readonly sidePad: number; // px；0 = 默认（用 CSS 内置边距）
+}
+
+const PREF_KEY = 'guandan-game-prefs-v1';
+
+export function loadPrefs(): Prefs {
+  try {
+    const raw = localStorage.getItem(PREF_KEY);
+    if (!raw) return { sidePad: 0 };
+    const parsed = JSON.parse(raw) as Partial<Prefs> | null;
+    const n = Number(parsed?.sidePad);
+    return { sidePad: Number.isFinite(n) && n >= 0 && n <= 200 ? n : 0 };
+  } catch {
+    return { sidePad: 0 };
+  }
+}
+
+export function savePrefs(prefs: Prefs): void {
+  try {
+    localStorage.setItem(PREF_KEY, JSON.stringify(prefs));
+  } catch {
+    /* ignore */
+  }
+}

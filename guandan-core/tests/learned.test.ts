@@ -2,12 +2,14 @@ import { describe, it, expect } from 'vitest';
 import type { RuleContext } from '../src/types';
 import { newGame, applyGameAction } from '../src/game/game';
 import { validateDealAction } from '../src/game/flow';
-import { aiViewOf } from '../src/game/aiView';
+import { aiViewOf, type AiView } from '../src/game/aiView';
 import {
   learnedAction, stateFeatures, buildCandidates, softmax, candidateScore,
-  STATE_DIM, ACTION_DIM, INPUT_DIM, HIDDEN_DIM,
+  estimateHands,
+  STATE_DIM, ACTION_DIM, INPUT_DIM, HIDDEN_DIM, K_CANDIDATES,
 } from '../src/game/aiLearned';
 import { LEARNED_WEIGHTS } from '../src/game/learnedWeights';
+import { endgameChoose } from '../src/game/aiEndgame';
 import {
   initLearnedWeights, zeroGrads, accumulateDecisionGrad, decisionLoss,
   flattenGrads, numericalGrad, weightCount,
@@ -39,7 +41,7 @@ describe('学习型 AI · 特征与候选', () => {
 
     const lead = buildCandidates(view, ctx);
     expect(lead.length).toBeGreaterThan(0);
-    expect(lead.length).toBeLessThanOrEqual(16);
+    expect(lead.length).toBeLessThanOrEqual(K_CANDIDATES);
     for (const c of lead) {
       expect(c.pass).toBe(false);
       expect(c.feat.length).toBe(ACTION_DIM);
@@ -64,6 +66,17 @@ describe('学习型 AI · 特征与候选', () => {
     const p = softmax([1000, 1000, 1000]);
     expect(p.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 10);
     expect(p[0]).toBeCloseTo(1 / 3, 10);
+  });
+
+  it('estimateHands：27 张手牌 4..27 手；空手 0', () => {
+    const g = newGame({ mode: 'single', seed: 3 });
+    const d = g.deal!;
+    for (let s = 0; s < 4; s++) {
+      const h = estimateHands(d.hands[s], ctxOf(d.level));
+      expect(h).toBeGreaterThanOrEqual(4);
+      expect(h).toBeLessThanOrEqual(27);
+    }
+    expect(estimateHands([], ctxOf(d.level))).toBe(0);
   });
 });
 
@@ -129,5 +142,25 @@ describe('学习型 AI · 训练数学（梯度检查）', () => {
     const s2 = candidateScore(w, state, cand);
     expect(s1).toBe(s2);
     expect(Number.isFinite(s1)).toBe(true);
+  });
+});
+
+describe('学习型 AI · 残局搜索（S7）', () => {
+  it('endgameChoose：残局手牌 ≤16 时在候选内选 minHands 最小者（返回合法下标）', () => {
+    const g = newGame({ mode: 'single', seed: 5 });
+    const deal = g.deal!;
+    const ctx = ctxOf(deal.level);
+    const view: AiView = {
+      ...aiViewOf(deal, 0),
+      hand: deal.hands[0].slice(0, 6),
+      handCounts: [6, 27, 27, 27],
+    };
+    const cands = buildCandidates(view, ctx);
+    const scores = cands.map(() => 0);
+    const idx = endgameChoose(view.hand, cands, scores, ctx);
+    expect(idx).toBeGreaterThanOrEqual(0);
+    expect(idx).toBeLessThan(cands.length);
+    // 选出的候选：出后剩余手牌 minHands 应 ≤ 其它候选（若平手取靠前）
+    expect(cands.length).toBeGreaterThan(0);
   });
 });

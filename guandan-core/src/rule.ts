@@ -219,14 +219,17 @@ function seqOptions(
 }
 
 // ── 组合候选生成（必须包含主元牌实例） ─────────────────
-export function generateCandidates(s: HandState, pivotIdx: number, ctx: RuleContext): UsageCandidate[] {
+export function generateCandidates(s: HandState, pivotIdx: number, ctx: RuleContext, keepAllTypes = false): UsageCandidate[] {
   const out: UsageCandidate[] = [];
   const indexByKey = new Map<string, number>();
   const push = (c: UsageCandidate): void => {
     if (c.use[pivotIdx] === 0) return;
     if (c.wildUse > s.wilds) return;
     // 同一组牌 + 同一逢人配用量 + 同一主牌点 → 只保留最强牌型（如同花顺覆盖顺子）
-    const k = c.use.join(',') + '|' + c.wildUse + '|' + c.keyRank;
+    // keepAllTypes（identifyPlays 用）：同 (use, wildUse, keyRank) 下不同牌型都保留（如 连对9 与 钢板9）
+    const k = keepAllTypes
+      ? c.use.join(',') + '|' + c.wildUse + '|' + c.keyRank + '|' + c.type
+      : c.use.join(',') + '|' + c.wildUse + '|' + c.keyRank;
     const existing = indexByKey.get(k);
     if (existing === undefined) {
       indexByKey.set(k, out.length);

@@ -41,13 +41,16 @@ npm test        # 规则 / 求解器 / 评估 / 整局 game / 学习型 AI 测�
 
 ```bash
 cd guandan-core
-npm run ai:train -- --deals 2000 --batch 16 --lr 0.003 --seed 1   # BC 热启动 + 自博弈 REINFORCE → 写回 src/game/learnedWeights.ts
-npm run ai:bench -- --deals 400                                    # 同 seed 单副对拍：学习型队 vs 启发式队
+npm run ai:kscb-bc -- --matches 300        # ① KSCB 人类 BC 预训练（读 raw/datasets/guandan_matches.jsonl.gz）
+npm run ai:train -- --init current --bc-deals 0 --deals 10000 --batch 16 --lr 0.003 --seed 1   # ② 自博弈 REINFORCE
+npm run ai:bench -- --deals 400            # ③ 同 seed 单副对拍：学习型队 vs 启发式队
+# 其它：--algo ppo --epochs 3 --clip 0.2 --lambda 0.95 ｜ --opp-heuristic 0.5 ｜ --hidden 64
 ```
 
-- 模型：候选条件化 MLP（36 → 32 → 1）+ 线性价值头；候选 = 启发式先验 top-K（K=16）+（跟牌时）过牌
-- AI 只看 `AiView`（自己手牌 / 待压牌 / 四家余牌数 / 已出完顺序 + 级牌）—— 声明见 `wiki/synthesis/学习型AI-DanKS式-轻量.md`
-- 网页侧栏「AI 强度（三家）」切换：启发式（默认）/ 学习型（实验）；提示与复盘建议仍为启发式
+- 模型：候选条件化 MLP（45 → 64 → 1）+ 线性价值头（3030 参数）；候选 = 启发式先验 top-K（K=24）+（跟牌时）过牌
+- 特征：状态 20 维 + 候选 25 维（含 residual hand 贪心手数 estimateHands、记牌 unseen 统计）
+- AI 只看 `AiView`（自己手牌 / 待压牌 / 四家余牌数 / 已出完顺序 / 已出牌 played + 级牌）—— 声明见 `wiki/synthesis/学习型AI-DanKS式-轻量.md`
+- 对拍启发式 ~81%（seed 900000 · 400 副）；网页侧栏「AI 强度（三家）」切换：启发式（默认）/ 学习型（实验）；提示与复盘建议仍为启发式
 
 ## 部署
 

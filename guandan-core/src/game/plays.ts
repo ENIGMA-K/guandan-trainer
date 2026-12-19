@@ -95,7 +95,8 @@ export function identifyPlays(cards: readonly Card[], ctx: RuleContext): ComboDe
   const pivot = firstNonZeroIdx(st);
   const out: ComboDesc[] = [];
   const seen = new Set<string>();
-  for (const c of generateCandidates(st, pivot, ctx)) {
+  // keepAllTypes=true：同一组牌多种解释（含同 (use,keyRank) 不同牌型，如 连对9 / 钢板9）都要列举
+  for (const c of generateCandidates(st, pivot, ctx, true)) {
     if (c.wildUse !== st.wilds) continue;
     let eq = true;
     for (let i = 0; i < TYPE_COUNT; i++) {

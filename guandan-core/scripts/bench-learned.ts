@@ -11,7 +11,7 @@ import type { RuleContext } from '../src/types';
 import { newGame, applyGameAction } from '../src/game/game';
 import { aiViewOf } from '../src/game/aiView';
 import { suggestAction } from '../src/game/ai';
-import { learnedAction } from '../src/game/aiLearned';
+import { learnedAction, K_CANDIDATES } from '../src/game/aiLearned';
 import { mixSeed } from '../src/game/rng';
 import type { AiPolicy, TeamId } from '../src/game/types';
 
@@ -85,7 +85,7 @@ function main(): void {
   const se = Math.sqrt(0.25 / ln) * 100;
 
   console.log('== 学习型 AI 评测（单副自对拍）==');
-  console.log(`deals=${deals} · seed=${seedBase} · K=16 · 权重 learnedWeights.ts`);
+  console.log(`deals=${deals} · seed=${seedBase} · K=${K_CANDIDATES} · 权重 learnedWeights.ts`);
   console.log(line('A 对照 全启发式（焦点 1,3）', a));
   console.log(line('B 实验 学习型(1,3) vs 启发式(0,2)', b));
   console.log(line('C 镜像 学习型(0,2) vs 启发式(1,3)', c));

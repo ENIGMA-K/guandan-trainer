@@ -937,3 +937,15 @@ body::before {
 }
 .ai-result-panel { border-color: rgba(217, 162, 95, 0.35); }
 .review-tools { display: flex; justify-content: flex-end; margin-top: 4px; }
+
+/* ── AI 全局分析（某一局 / 若干局） ───────────────────────── */
+.ai-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--line);
+}
+.ai-action { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ai-action .select { max-width: 100%; }

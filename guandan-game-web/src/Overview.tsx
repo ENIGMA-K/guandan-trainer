@@ -1,9 +1,11 @@
 // 总览视图：完整对局战绩 / 级数曲线 / 最近记录
 
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { buildGameStats } from './stats';
 import type { Store } from './storage';
 import { SIDE_PAD_OPTIONS, TEAM_LABEL, levelLabel } from './labels';
+import { buildGameMessages, buildMultiGameMessages } from './aiCoach';
+import { useAiCoach, AiKeyPanel, AiResultPanel } from './AiCoachUi';
 
 interface OverviewProps {
   readonly store: Store;
@@ -71,6 +73,21 @@ function LevelChart({ points }: { points: Array<{ mine: number; theirs: number }
 export default function Overview({ store, sidePad, onSidePad, onBack, onClear }: OverviewProps) {
   const s = useMemo(() => buildGameStats(store), [store]);
   const empty = s.totalDeals === 0 && s.fullGames === 0;
+
+  // AI 教练：某一局 / 若干局 分析
+  const ai = useAiCoach();
+  const gamesNewest = useMemo(() => store.games.slice().reverse(), [store.games]);
+  const [gamePick, setGamePick] = useState(0);
+
+  function analyzeGame(): void {
+    const g = gamesNewest[Math.min(gamePick, Math.max(0, gamesNewest.length - 1))];
+    if (!g) return;
+    ai.run(`某一局 · ${fmtTime(g.startedAt)} · ${g.records.length} 副`, buildGameMessages(g));
+  }
+
+  function analyzeMulti(): void {
+    ai.run(`若干局 · 最近 ${store.history.length} 副记录`, buildMultiGameMessages(store));
+  }
 
   return (
     <main className="overview-shell">
@@ -153,6 +170,65 @@ export default function Overview({ store, sidePad, onSidePad, onBack, onClear }:
               </table>
             </div>
           </section>
+
+          <section className="panel ai-panel">
+            <div className="panel-head">
+              <span className="eyebrow">AI 教练 · 全局分析（DeepSeek）</span>
+              <span className="eyebrow">{ai.settings.apiKey ? 'API Key 已填（本机）' : '未填 API Key'}</span>
+            </div>
+            <AiKeyPanel
+              settings={ai.settings}
+              onChange={ai.setSettings}
+              onSave={ai.saveKey}
+              note="与复盘页共用同一个 Key（只存在本机 localStorage）· 模型 deepseek-flash。填好 Key 后，选「某一局」或「若干局」开始分析。"
+            />
+            <div className="ai-actions">
+              <div className="ai-action">
+                <span className="eyebrow">某一局</span>
+                <select
+                  className="select"
+                  aria-label="选择一局"
+                  value={gamePick}
+                  onChange={(e) => setGamePick(Number(e.target.value))}
+                >
+                  {gamesNewest.map((g, i) => (
+                    <option key={g.id} value={i}>
+                      {g.mode === 'full' ? '完整一局' : '单副快速'} · {fmtTime(g.startedAt)} · {g.records.length} 副{g.winner !== null ? ` · ${TEAM_LABEL[g.winner]}胜` : ''}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  onClick={analyzeGame}
+                  disabled={ai.busy || gamesNewest.length === 0}
+                >
+                  AI 分析这一局
+                </button>
+              </div>
+              <div className="ai-action">
+                <span className="eyebrow">若干局</span>
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  onClick={analyzeMulti}
+                  disabled={ai.busy || store.history.length === 0}
+                >
+                  AI 分析若干局（最近 {store.history.length} 副）
+                </button>
+              </div>
+            </div>
+          </section>
+
+          <AiResultPanel
+            busy={ai.busy}
+            error={ai.error}
+            output={ai.output}
+            onStop={ai.stop}
+            onClear={ai.clear}
+            outRef={ai.outRef}
+            busyText="DeepSeek（deepseek-flash）正在分析整局 / 多局…"
+          />
         </>
       )}
 

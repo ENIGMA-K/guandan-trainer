@@ -1,6 +1,6 @@
 // 复盘视图：时间轴回放 + 逐手 AI 建议
 
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { Card, RuleContext } from '../../guandan-core/src/types';
 import type { DealAction, Seat } from '../../guandan-core/src/game/types';
 import { replaySteps, reviewDecisions, type DecisionReview } from '../../guandan-core/src/game/replay';
@@ -11,10 +11,8 @@ import {
   COMBO_LABEL, RANK_NAME, TEAM_LABEL, cardsText, levelLabel, seatLabel,
 } from './labels';
 import type { StoredGame } from './storage';
-import {
-  buildDealMessages, buildDecisionMessages, callDeepSeek,
-  loadAiSettings, saveAiSettings, type AiSettings, type ChatMessage,
-} from './aiCoach';
+import { buildDealMessages, buildDecisionMessages } from './aiCoach';
+import { useAiCoach, AiKeyPanel, AiResultPanel } from './AiCoachUi';
 
 interface ReplayProps {
   readonly games: readonly StoredGame[];
@@ -49,12 +47,7 @@ export default function Replay({ games, onBack }: ReplayProps) {
   const [stepIdx, setStepIdx] = useState(0);
 
   // AI 教练（DeepSeek）：Key 只存本机 localStorage
-  const [aiSettings, setAiSettings] = useState<AiSettings>(() => loadAiSettings());
-  const [aiBusy, setAiBusy] = useState(false);
-  const [aiError, setAiError] = useState<string | null>(null);
-  const [aiOutput, setAiOutput] = useState<{ label: string; text: string } | null>(null);
-  const aiAbortRef = useRef<AbortController | null>(null);
-  const aiOutRef = useRef<HTMLElement | null>(null);
+  const ai = useAiCoach();
 
   const game = ordered[Math.min(gameIdx, ordered.length - 1)];
   const records = game?.records ?? [];
@@ -66,58 +59,14 @@ export default function Replay({ games, onBack }: ReplayProps) {
   const curStep = Math.min(stepIdx, maxStep);
   const matchedCount = reviews.filter((r) => r.matched).length;
 
-  function stopAi(): void {
-    aiAbortRef.current?.abort();
-    aiAbortRef.current = null;
-    setAiBusy(false);
-  }
-
-  async function runAi(label: string, messages: ChatMessage[]): Promise<void> {
-    if (!aiSettings.apiKey.trim()) {
-      setAiError('先在「AI 教练」面板填入 DeepSeek API Key');
-      setAiOutput({ label, text: '' });
-      return;
-    }
-    aiAbortRef.current?.abort();
-    const ac = new AbortController();
-    aiAbortRef.current = ac;
-    setAiBusy(true);
-    setAiError(null);
-    setAiOutput({ label, text: '' });
-    window.setTimeout(() => aiOutRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 60);
-    try {
-      const text = await callDeepSeek({
-        apiKey: aiSettings.apiKey.trim(),
-        messages,
-        signal: ac.signal,
-        onDelta: (full) => setAiOutput({ label, text: full }),
-      });
-      setAiOutput({ label, text });
-    } catch (err) {
-      if ((err as Error).name === 'AbortError') return;
-      const msg = err instanceof Error ? err.message : String(err);
-      setAiError(msg === 'Failed to fetch'
-        ? '网络错误：无法连接 api.deepseek.com（或浏览器拦截了请求）'
-        : msg);
-    } finally {
-      if (aiAbortRef.current === ac) {
-        aiAbortRef.current = null;
-        setAiBusy(false);
-      }
-    }
-  }
-
   function analyzeDecision(rv: DecisionReview): void {
     if (!record) return;
-    void runAi(
-      `第 ${rv.actionIndex + 1} 步 · 第 ${rv.trickNo} 圈`,
-      buildDecisionMessages(record, steps, rv),
-    );
+    ai.run(`第 ${rv.actionIndex + 1} 步 · 第 ${rv.trickNo} 圈`, buildDecisionMessages(record, steps, rv));
   }
 
   function analyzeDeal(): void {
     if (!record) return;
-    void runAi(`整副 · 第 ${record.dealNo} 副`, buildDealMessages(record));
+    ai.run(`整副 · 第 ${record.dealNo} 副`, buildDealMessages(record));
   }
 
   if (ordered.length === 0) {
@@ -184,30 +133,14 @@ export default function Replay({ games, onBack }: ReplayProps) {
       <section className="panel ai-panel">
         <div className="panel-head">
           <span className="eyebrow">AI 教练 · DeepSeek</span>
-          <span className="eyebrow">{aiSettings.apiKey ? 'API Key 已填（本机）' : '未填 API Key'}</span>
+          <span className="eyebrow">{ai.settings.apiKey ? 'API Key 已填（本机）' : '未填 API Key'}</span>
         </div>
-        <div className="ai-config">
-          <input
-            type="password"
-            className="ai-input"
-            aria-label="DeepSeek API Key"
-            placeholder="填入 DeepSeek API Key（sk-…）"
-            value={aiSettings.apiKey}
-            onChange={(e) => setAiSettings({ apiKey: e.target.value })}
-            onBlur={() => saveAiSettings(aiSettings)}
-          />
-          <button
-            type="button"
-            className="btn btn-ghost"
-            onClick={() => saveAiSettings(aiSettings)}
-          >
-            保存 Key
-          </button>
-          <span className="ai-note">
-            只存在本机 localStorage · 浏览器直连 api.deepseek.com · 模型 deepseek-flash。
-            填好 Key 后，点任意一条决策的「AI 分析这一步」，或右上「AI 整体复盘」。
-          </span>
-        </div>
+        <AiKeyPanel
+          settings={ai.settings}
+          onChange={ai.setSettings}
+          onSave={ai.saveKey}
+          note="只存在本机 localStorage · 浏览器直连 api.deepseek.com · 模型 deepseek-flash。填好 Key 后，点任意一条决策的「AI 分析这一步」，或右上「AI 整体复盘」。"
+        />
       </section>
 
       <section className="panel">
@@ -299,7 +232,7 @@ export default function Replay({ games, onBack }: ReplayProps) {
           <span className="eyebrow">逐手评价 · 你的决策</span>
           <div className="toolbar">
             <span className="eyebrow">{matchedCount} / {reviews.length} 与 AI 建议一致</span>
-            <button type="button" className="btn btn-ghost" onClick={analyzeDeal} disabled={aiBusy}>
+            <button type="button" className="btn btn-ghost" onClick={analyzeDeal} disabled={ai.busy}>
               AI 整体复盘
             </button>
           </div>
@@ -335,7 +268,7 @@ export default function Replay({ games, onBack }: ReplayProps) {
                     type="button"
                     className="link-btn tiny"
                     onClick={() => analyzeDecision(rv)}
-                    disabled={aiBusy}
+                    disabled={ai.busy}
                   >
                     AI 分析这一步 →
                   </button>
@@ -346,31 +279,14 @@ export default function Replay({ games, onBack }: ReplayProps) {
         )}
       </section>
 
-      {(aiOutput || aiError) && (
-        <section className="panel ai-result-panel" ref={aiOutRef}>
-          <div className="panel-head">
-            <span className="eyebrow">
-              AI 分析{aiOutput?.label ? ` · ${aiOutput.label}` : ''}{aiBusy ? ' · 分析中…' : ''}
-            </span>
-            <div className="toolbar">
-              {aiBusy
-                ? <button type="button" className="btn btn-ghost" onClick={stopAi}>停止</button>
-                : (
-                  <button
-                    type="button"
-                    className="btn btn-ghost"
-                    onClick={() => { setAiOutput(null); setAiError(null); }}
-                  >
-                    关闭
-                  </button>
-                )}
-            </div>
-          </div>
-          {aiError && <p className="warn-line">{aiError}</p>}
-          {aiOutput && aiOutput.text !== '' && <div className="ai-result">{aiOutput.text}</div>}
-          {aiBusy && !aiOutput?.text && <p className="empty-note">DeepSeek（deepseek-flash）正在分析…</p>}
-        </section>
-      )}
+      <AiResultPanel
+        busy={ai.busy}
+        error={ai.error}
+        output={ai.output}
+        onStop={ai.stop}
+        onClear={ai.clear}
+        outRef={ai.outRef}
+      />
     </main>
   );
 }

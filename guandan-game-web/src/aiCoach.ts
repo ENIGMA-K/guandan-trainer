@@ -9,6 +9,7 @@ import { identifyPlay } from '../../guandan-core/src/game/plays';
 import {
   COMBO_LABEL, RANK_NAME, SEAT_NAME, TEAM_LABEL, cardsText, levelLabel,
 } from './labels';
+import type { Store, StoredGame } from './storage';
 
 export const DEEPSEEK_BASE_URL = 'https://api.deepseek.com';
 export const DEEPSEEK_MODEL = 'deepseek-flash';
@@ -97,7 +98,26 @@ export const COACH_SYSTEM_PROMPT = `你是「掼蛋全局复盘教练」——�
 ### 关键转折点
 ### 最该改进的 2–3 步
 （用 # 编号引用决策）
-### 本副原则小结`;
+### 本副原则小结
+
+（C）整局复盘（一整局、多副）：
+### 总评
+（1–5 星 + 一句话）
+### 走势
+（级数 / 局势如何变化）
+### 关键转折点
+### 最值得改进的 3 个决策
+（用「第N副 #序号」引用）
+### 亮点
+### 下一局建议
+
+（D）多局复盘（若干局汇总）：
+### 水平总评
+（1–5 星 + 一句话）
+### 优势
+### 短板
+### 趋势
+### 接下来 3 局的重点`;
 
 // ── 数据 → 提示词 ─────────────────────────────────────────
 
@@ -169,7 +189,6 @@ export function buildDecisionMessages(
 /** 整副复盘：基于整副的动作记录 + 你的决策清单 */
 export function buildDealMessages(record: DealRecord): ChatMessage[] {
   const level = record.level;
-  const steps = replaySteps(record);
   const reviews = reviewDecisions(record);
   const R = record.result;
 
@@ -185,11 +204,34 @@ export function buildDealMessages(record: DealRecord): ChatMessage[] {
   }
   L.push('');
   L.push('【全副出牌记录】');
+  L.push(...dealLogText(record));
+
+  L.push('');
+  L.push('请按「整副复盘」格式点评这一副：总评、做得好的地方、关键转折点、最该改进的 2–3 步（用 # 编号引用）、本副原则小结。');
+
+  return [
+    { role: 'system', content: COACH_SYSTEM_PROMPT },
+    { role: 'user', content: L.join('\n') },
+  ];
+}
+
+// ── 整局 / 多局 —— 数据 → 提示词 ─────────────────────────
+
+function fmtDateTime(ms: number): string {
+  return new Date(ms).toLocaleString('zh-CN', {
+    month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
+  });
+}
+
+/** 一副牌的出牌记录文本（按圈分组，含「不出」） */
+function dealLogText(record: DealRecord): string[] {
+  const steps = replaySteps(record);
+  const out: string[] = [];
   let lastTrick = -1;
   let parts: string[] = [];
   const flush = (): void => {
     if (parts.length > 0) {
-      L.push(parts.join('；'));
+      out.push(parts.join('；'));
       parts = [];
     }
   };
@@ -198,15 +240,111 @@ export function buildDealMessages(record: DealRecord): ChatMessage[] {
     const trickNo = steps[i]?.state.trickNo ?? 1;
     if (trickNo !== lastTrick) {
       flush();
-      L.push(`第${trickNo}圈：`);
+      out.push(`第${trickNo}圈：`);
       lastTrick = trickNo;
     }
-    parts.push(`${SEAT_NAME[a.seat]} ${actionLabel(a, level)}`);
+    parts.push(`${SEAT_NAME[a.seat]} ${actionLabel(a, record.level)}`);
   }
   flush();
+  return out;
+}
 
+/** 某一局（整局）分析：逐副结果 + 你的决策 + 全副记录 */
+export function buildGameMessages(game: StoredGame): ChatMessage[] {
+  const deals = game.records;
+
+  let decisions = 0;
+  let matched = 0;
+  const weak: string[] = [];
+  for (const d of deals) {
+    for (const rv of reviewDecisions(d)) {
+      decisions++;
+      if (rv.matched) matched++;
+      else {
+        weak.push(`第${d.dealNo}副 #${rv.actionIndex + 1} 第${rv.trickNo}圈 你：${actionLabel(rv.mine, d.level)} ｜ 建议：${actionLabel(rv.suggestion, d.level)}（可压 ${rv.legalPlays} 种）`);
+      }
+    }
+  }
+
+  const lastDeal = deals[deals.length - 1];
+  const lv = lastDeal ? lastDeal.result.levelsAfter : null;
+
+  const L: string[] = [];
+  L.push('【整局概况】');
+  L.push(`- 模式：${game.mode === 'full' ? '完整一局（2 → 过 A）' : '单副快速'}`);
+  L.push(`- 时间：${fmtDateTime(game.startedAt)}${game.endedAt ? ` → ${fmtDateTime(game.endedAt)}` : ''}`);
+  L.push(`- 共 ${deals.length} 副`);
+  if (game.winner !== null) {
+    L.push(`- 结果：${TEAM_LABEL[game.winner]} 获胜（过 A）`);
+  } else if (game.mode === 'single' && lastDeal) {
+    L.push(`- 结果：单副练习（${TEAM_LABEL[lastDeal.result.winnerTeam]} 头游，升 ${lastDeal.result.delta} 级）`);
+  } else if (game.endedAt === null) {
+    L.push('- 结果：进行中 / 未完成');
+  }
+  if (lv) L.push(`- 最终级数：我方 ${levelLabel(lv[0])} · 对方 ${levelLabel(lv[1])}`);
   L.push('');
-  L.push('请按「整副复盘」格式点评这一副：总评、做得好的地方、关键转折点、最该改进的 2–3 步（用 # 编号引用）、本副原则小结。');
+  L.push('【逐副结果】');
+  for (const d of deals) {
+    const r = d.result;
+    L.push(`- 第${d.dealNo}副 级牌${levelLabel(d.level)} → 头游 ${SEAT_NAME[r.order[0]]}（${TEAM_LABEL[r.winnerTeam]}升${r.delta}）· 级数 我方${levelLabel(r.levelsAfter[0])} 对方${levelLabel(r.levelsAfter[1])}${r.overA ? ' · 过A' : ''}`);
+  }
+  L.push('');
+  L.push(`【你的决策】共 ${decisions} 次，与启发式建议一致 ${matched} 次（${decisions ? Math.round((matched / decisions) * 100) : 0}%）`);
+  if (weak.length > 0) {
+    L.push(`【可优化的决策】共 ${weak.length} 条（与启发式建议不同，仅作线索）：`);
+    for (const w of weak.slice(0, 24)) L.push(`- ${w}`);
+    if (weak.length > 24) L.push(`…… 共 ${weak.length} 条（仅列前 24 条）`);
+  }
+  L.push('');
+  L.push('【全副出牌记录】');
+  for (const d of deals) {
+    L.push(`= 第${d.dealNo}副（级牌 ${levelLabel(d.level)}，打级方 ${TEAM_LABEL[d.levelOwner]}）=`);
+    L.push(...dealLogText(d));
+  }
+  L.push('');
+  L.push('请按「整局复盘」格式点评这一局：总评、走势、关键转折点、最值得改进的 3 个决策（用「第N副 #序号」引用）、亮点、下一局建议。');
+
+  return [
+    { role: 'system', content: COACH_SYSTEM_PROMPT },
+    { role: 'user', content: L.join('\n') },
+  ];
+}
+
+/** 若干局（多局汇总）分析：累计战绩 + 最近几局 + 最近 14 副 */
+export function buildMultiGameMessages(store: Store): ChatMessage[] {
+  const hist = store.history;
+  const fullDeals = hist.filter((h) => h.mode === 'full');
+  const decisions = hist.reduce((s, h) => s + h.decisions, 0);
+  const matched = hist.reduce((s, h) => s + h.matched, 0);
+  const rate = decisions ? Math.round((matched / decisions) * 100) : 0;
+
+  const L: string[] = [];
+  L.push('【多局概况】');
+  L.push(`- 完整对局：${store.totals.fullGames} 局（胜 ${store.totals.fullWins} / 负 ${Math.max(0, store.totals.fullGames - store.totals.fullWins)}）`);
+  L.push(`- 已记录 ${hist.length} 副（完整一局 ${fullDeals.length} 副 · 单副 ${hist.length - fullDeals.length} 副）`);
+  L.push(`- 决策 ${decisions} 次，与启发式建议一致 ${matched} 次（${rate}%）`);
+  L.push('');
+  L.push('【保存的整局（最近，最多 3 局）】');
+  if (store.games.length === 0) {
+    L.push('- （暂无整局记录）');
+  } else {
+    store.games.forEach((g, i) => {
+      const deals = g.records;
+      const last = deals[deals.length - 1];
+      const res = g.winner !== null
+        ? `${TEAM_LABEL[g.winner]} 过 A 胜`
+        : (g.endedAt === null ? '进行中' : '已结束');
+      const lvTxt = last ? ` · 级数 ${levelLabel(last.result.levelsAfter[0])}:${levelLabel(last.result.levelsAfter[1])}` : '';
+      L.push(`- 局${i + 1}：${g.mode === 'full' ? '完整一局' : '单副快速'} · ${fmtDateTime(g.startedAt)} · ${deals.length} 副 · ${res}${lvTxt}`);
+    });
+  }
+  L.push('');
+  L.push('【最近 14 副】');
+  for (const h of hist.slice(-14)) {
+    L.push(`- 第${h.dealNo}副 级牌${levelLabel(h.level)} → ${TEAM_LABEL[h.winnerTeam]}升${h.delta}${h.overA ? '（过A）' : ''} · 级数 ${levelLabel(h.levelsAfter[0])}:${levelLabel(h.levelsAfter[1])} · 决策一致 ${h.matched}/${h.decisions}`);
+  }
+  L.push('');
+  L.push('请按「多局复盘」格式分析这若干局：水平总评、优势、短板、趋势、接下来 3 局的重点。');
 
   return [
     { role: 'system', content: COACH_SYSTEM_PROMPT },
@@ -249,7 +387,9 @@ export async function callDeepSeek(opts: CallDeepSeekOptions): Promise<string> {
       messages: opts.messages,
       stream: true,
       temperature: 0.6,
-      max_tokens: 2000,
+      max_tokens: 4000,
+      // deepseek-flash 默认开 thinking（reasoning_content 会占 max_tokens）→ 复盘分析直接关掉，输出更快更稳
+      thinking: { type: 'disabled' },
     }),
     signal: opts.signal,
   });

@@ -911,3 +911,29 @@ body::before {
   .app-shell.view-table .trick-item-head { flex-wrap: nowrap; }
   .app-shell.view-table .trick-item .combo-cards-stack { overflow-x: hidden; }
 }
+
+/* ── AI 教练（DeepSeek 复盘分析） ─────────────────────────── */
+.ai-config { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ai-input {
+  flex: 1 1 240px;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 8px 10px;
+}
+.ai-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ai-note { flex-basis: 100%; font-size: 10.5px; line-height: 1.6; color: var(--text-faint); }
+.ai-result {
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 13px;
+  line-height: 1.75;
+  color: var(--text);
+  margin-top: 4px;
+}
+.ai-result-panel { border-color: rgba(217, 162, 95, 0.35); }
+.review-tools { display: flex; justify-content: flex-end; margin-top: 4px; }

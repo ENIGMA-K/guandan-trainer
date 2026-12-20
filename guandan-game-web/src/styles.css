@@ -883,6 +883,20 @@ body::before {
 }
 .pad-setting-label { display: flex; flex-direction: column; gap: 2px; }
 .pad-setting-sub { font-size: 10.5px; color: var(--text-faint); }
+.seat-checks { display: flex; gap: 8px; flex-wrap: wrap; }
+.seat-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 11px;
+  color: var(--text-muted);
+  cursor: pointer;
+  user-select: none;
+}
+.seat-check input { accent-color: var(--accent); margin: 0; }
 
 /* ── 手机横版：全屏牌桌（隐藏标题栏 / 侧栏 / 多信息条） ──────── */
 @media (orientation: landscape) and (max-height: 560px) and (max-width: 980px) {

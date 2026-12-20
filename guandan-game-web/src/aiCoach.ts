@@ -168,7 +168,7 @@ export function buildDecisionMessages(
   L.push(`- 你的手牌（${before.hands[0].length} 张）：${cardsText(before.hands[0], level)}`);
   L.push(`- 当时可压的合法出牌：${review.legalPlays} 种`);
   L.push(`- 你的选择：${actionLabel(review.mine, level)}`);
-  L.push(`- 启发式 AI 建议：${actionLabel(review.suggestion, level)}（${review.matched ? '一致' : '不同'}）`);
+  L.push(`- 学习型 AI 建议：${actionLabel(review.suggestion, level)}（${review.matched ? '一致' : '不同'}）`);
 
   const recent = before.records.slice(-12);
   if (recent.length > 0) {
@@ -196,9 +196,9 @@ export function buildDealMessages(record: DealRecord): ChatMessage[] {
   L.push('【本副概况】');
   L.push(`- 第 ${record.dealNo} 副 · 级牌 ${levelLabel(level)} · 打级方：${TEAM_LABEL[record.levelOwner]}`);
   L.push(`- 最终游数：${R.order.map((s, i) => `${RANK_NAME[i]} ${SEAT_NAME[s]}`).join(' · ')} → ${TEAM_LABEL[R.winnerTeam]} 升 ${R.delta} 级${R.overA ? '（过 A）' : ''}`);
-  L.push(`- 你（座位0）共决策 ${reviews.length} 次，其中与启发式建议一致 ${reviews.filter((r) => r.matched).length} 次`);
+  L.push(`- 你（座位0）共决策 ${reviews.length} 次，其中与学习型建议一致 ${reviews.filter((r) => r.matched).length} 次`);
   L.push('');
-  L.push('【你的决策清单】（# = 动作序号；「建议」为启发式 AI 走法）');
+  L.push('【你的决策清单】（# = 动作序号；「建议」为学习型 AI 走法）');
   for (const rv of reviews) {
     L.push(`#${rv.actionIndex + 1} 第${rv.trickNo}圈 你：${actionLabel(rv.mine, level)} ｜ 建议：${actionLabel(rv.suggestion, level)} ｜ ${rv.matched ? '一致' : '不同'}（当时可压 ${rv.legalPlays} 种）`);
   }
@@ -289,9 +289,9 @@ export function buildGameMessages(game: StoredGame): ChatMessage[] {
     L.push(`- 第${d.dealNo}副 级牌${levelLabel(d.level)} → 头游 ${SEAT_NAME[r.order[0]]}（${TEAM_LABEL[r.winnerTeam]}升${r.delta}）· 级数 我方${levelLabel(r.levelsAfter[0])} 对方${levelLabel(r.levelsAfter[1])}${r.overA ? ' · 过A' : ''}`);
   }
   L.push('');
-  L.push(`【你的决策】共 ${decisions} 次，与启发式建议一致 ${matched} 次（${decisions ? Math.round((matched / decisions) * 100) : 0}%）`);
+  L.push(`【你的决策】共 ${decisions} 次，与学习型建议一致 ${matched} 次（${decisions ? Math.round((matched / decisions) * 100) : 0}%）`);
   if (weak.length > 0) {
-    L.push(`【可优化的决策】共 ${weak.length} 条（与启发式建议不同，仅作线索）：`);
+    L.push(`【可优化的决策】共 ${weak.length} 条（与学习型建议不同，仅作线索）：`);
     for (const w of weak.slice(0, 24)) L.push(`- ${w}`);
     if (weak.length > 24) L.push(`…… 共 ${weak.length} 条（仅列前 24 条）`);
   }
@@ -322,7 +322,7 @@ export function buildMultiGameMessages(store: Store): ChatMessage[] {
   L.push('【多局概况】');
   L.push(`- 完整对局：${store.totals.fullGames} 局（胜 ${store.totals.fullWins} / 负 ${Math.max(0, store.totals.fullGames - store.totals.fullWins)}）`);
   L.push(`- 已记录 ${hist.length} 副（完整一局 ${fullDeals.length} 副 · 单副 ${hist.length - fullDeals.length} 副）`);
-  L.push(`- 决策 ${decisions} 次，与启发式建议一致 ${matched} 次（${rate}%）`);
+  L.push(`- 决策 ${decisions} 次，与学习型建议一致 ${matched} 次（${rate}%）`);
   L.push('');
   L.push('【保存的整局（最近，最多 3 局）】');
   if (store.games.length === 0) {

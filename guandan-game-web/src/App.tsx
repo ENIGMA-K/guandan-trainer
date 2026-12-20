@@ -1,11 +1,12 @@
 // 掼蛋全局训练 — 应用主体：视图切换 / 游戏状态机 / AI 回合驱动 / 持久化
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import type { AiPolicy, GameMode, GameState } from '../../guandan-core/src/game/types';
+import type { AiPolicy, GameMode, GameState, Seat } from '../../guandan-core/src/game/types';
 import {
   newGame, applyGameAction, startNextDeal, submitReturn, aiAct,
 } from '../../guandan-core/src/game/game';
-import { suggestAction, type AiAction } from '../../guandan-core/src/game/ai';
+import type { AiAction } from '../../guandan-core/src/game/ai';
+import { learnedAction } from '../../guandan-core/src/game/aiLearned';
 import { aiViewOf } from '../../guandan-core/src/game/aiView';
 import { reviewDecisions } from '../../guandan-core/src/game/replay';
 import Table from './Table';
@@ -15,7 +16,7 @@ import {
   clearStore, loadStore, saveStore, loadPrefs, savePrefs,
   type DealHistoryEntry, type Prefs, type Store, type StoredGame,
 } from './storage';
-import { SIDE_PAD_OPTIONS, TEAM_LABEL, cardsText, levelLabel } from './labels';
+import { SIDE_PAD_OPTIONS, SEAT_NAME, TEAM_LABEL, cardsText, levelLabel } from './labels';
 import './styles.css';
 
 type View = 'table' | 'replay' | 'overview';
@@ -27,6 +28,12 @@ interface SessionMeta {
 
 function freshSession(): SessionMeta {
   return { id: `g${Date.now()}-${Math.floor(Math.random() * 1e6)}`, startedAt: Date.now() };
+}
+
+/** 位次 AI 策略：aiKind=learned 时只有勾选的 learnedSeats 用学习型，其余位次仍启发式 */
+function policyForSeat(prefs: Prefs, seat: Seat): AiPolicy {
+  if (prefs.aiKind !== 'learned') return 'heuristic';
+  return prefs.learnedSeats.includes(seat) ? 'learned' : 'heuristic';
 }
 
 export default function App() {
@@ -47,11 +54,11 @@ export default function App() {
     const timer = window.setTimeout(() => {
       setGame((prev) => {
         if (prev.phase !== 'playing' || !prev.deal || prev.deal.turn === 0) return prev;
-        return aiAct(prev, prefs.aiKind);
+        return aiAct(prev, policyForSeat(prefs, prev.deal.turn));
       });
     }, 620);
     return () => window.clearTimeout(timer);
-  }, [game, prefs.aiKind]);
+  }, [game, prefs]);
 
   // ── 一副结束时写入统计 / 复盘存档 ──
   useEffect(() => {
@@ -171,7 +178,7 @@ export default function App() {
   function handleHint(): void {
     if (game.phase !== 'playing' || !game.deal || game.deal.turn !== 0) return;
     const ctx = { level: game.deal.level, variantId: 'official' };
-    const act = suggestAction(aiViewOf(game.deal, 0), ctx);
+    const act = learnedAction(aiViewOf(game.deal, 0), ctx);
     setHint(act);
     if (act.kind === 'play') setSelected(new Set(act.cards.map((c) => c.id)));
     else setSelected(new Set());
@@ -216,6 +223,15 @@ export default function App() {
 
   function handleAiKind(v: AiPolicy): void {
     const next: Prefs = { ...prefs, aiKind: v };
+    setPrefs(next);
+    savePrefs(next);
+  }
+
+  function handleLearnedSeat(seat: Seat, on: boolean): void {
+    const cur = new Set<Seat>(prefs.learnedSeats);
+    if (on) cur.add(seat);
+    else cur.delete(seat);
+    const next: Prefs = { ...prefs, learnedSeats: [...cur].sort((a, b) => a - b) };
     setPrefs(next);
     savePrefs(next);
   }
@@ -349,7 +365,7 @@ export default function App() {
               <label className="pad-setting">
                 <span className="pad-setting-label">
                   AI 强度（三家）
-                  <span className="pad-setting-sub">启发式（默认）/ 学习型（DanKS 式·实验）· 提示与复盘建议仍为启发式</span>
+                  <span className="pad-setting-sub">启发式（默认）/ 学习型（DanKS 式）· 复盘建议与提示为学习型</span>
                 </span>
                 <select
                   className="select narrow"
@@ -361,6 +377,27 @@ export default function App() {
                   <option value="learned">学习型</option>
                 </select>
               </label>
+
+              {prefs.aiKind === 'learned' && (
+                <div className="pad-setting">
+                  <span className="pad-setting-label">
+                    学习型位次
+                    <span className="pad-setting-sub">勾选哪几家 AI 用学习型（其余仍启发式）</span>
+                  </span>
+                  <div className="seat-checks">
+                    {([1, 2, 3] as Seat[]).map((s) => (
+                      <label key={s} className="seat-check">
+                        <input
+                          type="checkbox"
+                          checked={prefs.learnedSeats.includes(s)}
+                          onChange={(e) => handleLearnedSeat(s, e.target.checked)}
+                        />
+                        {SEAT_NAME[s]}
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           </aside>
         </main>

@@ -4,7 +4,8 @@ import type { Card, RuleContext } from '../types';
 import { beats } from '../rule';
 import { applyDealAction } from './flow';
 import { enumeratePlays } from './plays';
-import { suggestAction, type AiAction } from './ai';
+import { learnedAction } from './aiLearned';
+import type { AiAction } from './ai';
 import { aiViewOf } from './aiView';
 import type { DealAction, DealRecord, DealState, Seat } from './types';
 
@@ -61,7 +62,7 @@ export interface DecisionReview {
   readonly stepIndex: number;       // replaySteps 下标（= actionIndex + 1，即动作执行后）
   readonly trickNo: number;         // 动作发生时所在圈
   readonly mine: DealAction;
-  readonly suggestion: AiAction;    // AI 建议（启发式）
+  readonly suggestion: AiAction;    // AI 建议（学习型 learnedAction）
   readonly matched: boolean;        // 你的选择是否与建议一致
   readonly legalPlays: number;      // 当时合法的出牌选项数（不含过牌）
 }
@@ -85,7 +86,7 @@ export function reviewDecisions(rec: DealRecord, humanSeat: Seat = 0): DecisionR
       : { kind: 'pass' };
 
     if (a.seat === humanSeat) {
-      const suggestion = suggestAction(aiViewOf(state, humanSeat), ctx);
+      const suggestion = learnedAction(aiViewOf(state, humanSeat), ctx);
       const options = enumeratePlays(state.hands[humanSeat], ctx);
       const legalPlays = state.lastPlay
         ? options.filter((o) => beats(o.desc, state.lastPlay!.desc, ctx)).length

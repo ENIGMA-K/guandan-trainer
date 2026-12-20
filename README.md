@@ -44,17 +44,19 @@ cd guandan-core
 npm run ai:kscb-bc -- --matches 1305 --hidden 128 --epochs 1 --batch 4 --lr 0.003 --seed 1   # ① KSCB 全量人类 BC（~23 min）
 npm run ai:train -- --init current --bc-deals 0 --algo ppo --epochs 5 --clip 0.2 --lambda 0.95 --lr 0.0015 --deals 50000 --batch 16 --seed 1   # ② PPO 50k
 npm run ai:train -- --init current --bc-deals 0 --algo reinforce --deals 20000 --seed 1        # ③ 自博弈 REINFORCE（特征升级后）
-npm run ai:bench -- --deals 1600            # ④ 同 seed 单副对拍：学习型队 vs 启发式队（seed 900000）
+npm run ai:train -- --init current --bc-deals 0 --algo ppo --epochs 5 --clip 0.2 --lambda 0.95 --lr 0.0015 --deals 25000 --batch 16 --seed 1   # ④ 拆牌价值特征 PPO 25k → 86.13%
+npm run ai:bench -- --deals 1600            # ⑤ 同 seed 单副对拍：学习型队 vs 启发式队（seed 900000）
 npm run ai:bench -- --deals 1600 --old snapshots/r3-s3.json   # 新旧互拍（D/E 配置）
+npm run ai:bench -- --deals 400 --pimc      # PIMC 残局（R4-S3 · 负结果 · 默认不接入）
 npm run ai:snapshot -- <name>               # 当前权重 → snapshots/<name>.json
 # 联赛：--league snapshots --league-frac 0.45 --opp-heuristic 0.15 --curriculum 1 --snap-every 5000 --deals 30000
 # 其它：--lr-cosine 0 ｜ --algo ppo --epochs 5 --clip 0.2 --lambda 0.95 ｜ --hidden 128
 ```
 
-- 模型：候选条件化 MLP（58 → 128 → 1）+ 价值 MLP（32 → 32 → 1）（8770 参数）；候选 = 启发式先验 top-K（K=32，每牌型保底）+（跟牌时）过牌
-- 特征：状态 32 维 + 候选 26 维（精确手数 solve ≤12 张、记牌 unseen 统计、控制牌/终局信号、公开 history 派生）
+- 模型：候选条件化 MLP（61 → 128 → 1）+ 价值 MLP（32 → 32 → 1）（9154 参数）；候选 = 启发式先验 top-K（K=32，每牌型保底）+（跟牌时）过牌
+- 特征：状态 33 维 + 候选 28 维（精确手数 + 拆牌价值 solve ≤12 张 · 记牌 unseen 统计 · 控制牌/终局信号 · 公开 history 派生）
 - AI 只看 `AiView`（自己手牌 / 待压牌 / 四家余牌数 / 已出完顺序 / 已出牌 played / 公开逐手动作 history + 级牌）—— 声明见 `wiki/synthesis/学习型AI-DanKS式-轻量.md`
-- 对拍启发式 ~85%（seed 900000 · 1600 副 · 合并 n=3200）；网页侧栏「AI 强度（三家）」切换：启发式（默认）/ 学习型（实验）；提示与复盘建议仍为启发式
+- 对拍启发式 ~86%（seed 900000 · 1600 副 · 合并 n=3200）；网页侧栏「AI 强度（三家）」切换：启发式（默认）/ 学习型（实验）；提示与复盘建议仍为启发式
 
 ## 部署
 

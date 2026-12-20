@@ -14,6 +14,8 @@ import { newGame, applyGameAction } from '../src/game/game';
 import { aiViewOf } from '../src/game/aiView';
 import { suggestAction } from '../src/game/ai';
 import { learnedAction, K_CANDIDATES, type LearnedPolicy } from '../src/game/aiLearned';
+import { learnedActionPimc } from '../src/game/aiPimc';
+import type { AiAction } from '../src/game/ai';
 import { LEARNED_WEIGHTS } from '../src/game/learnedWeights';
 import { mixSeed } from '../src/game/rng';
 import type { AiPolicy, TeamId } from '../src/game/types';
@@ -35,7 +37,7 @@ function argStr(name: string, def: string): string {
 /** 席位策略：字符串 = 内置策略（heuristic / learned=当前 learnedWeights.ts）；对象 = 指定策略权重 */
 type SeatPolicy = AiPolicy | LearnedPolicy;
 
-function playDeal(seed: number, policies: readonly SeatPolicy[]): { winnerTeam: TeamId; delta: number } {
+function playDeal(seed: number, policies: readonly SeatPolicy[], pimc: boolean): { winnerTeam: TeamId; delta: number } {
   let g = newGame({ mode: 'single', seed });
   let guard = 0;
   while (g.phase === 'playing' && guard < 50000) {
@@ -44,9 +46,13 @@ function playDeal(seed: number, policies: readonly SeatPolicy[]): { winnerTeam: 
     const ctx: RuleContext = { level: deal.level, variantId: 'official' };
     const view = aiViewOf(deal, deal.turn);
     const pol = policies[deal.turn];
-    const act = typeof pol === 'string'
-      ? (pol === 'learned' ? learnedAction(view, ctx) : suggestAction(view, ctx))
-      : learnedAction(view, ctx, pol);
+    let act: AiAction;
+    if (typeof pol === 'string') {
+      if (pol === 'learned') act = pimc ? learnedActionPimc(view, ctx) : learnedAction(view, ctx);
+      else act = suggestAction(view, ctx);
+    } else {
+      act = pimc ? learnedActionPimc(view, ctx, pol) : learnedAction(view, ctx, pol);
+    }
     const res = applyGameAction(g, act);
     if (res.error) throw new Error(`bench 模拟出错: ${res.error}`);
     g = res.game;
@@ -61,11 +67,17 @@ interface Tally {
   readonly signed: number; // Σ 焦点队视角：赢 +delta / 输 −delta
 }
 
-function run(deals: number, seedBase: number, policies: readonly SeatPolicy[], focus: TeamId): Tally {
+function run(
+  deals: number,
+  seedBase: number,
+  policies: readonly SeatPolicy[],
+  focus: TeamId,
+  pimc: boolean,
+): Tally {
   let wins = 0;
   let signed = 0;
   for (let i = 0; i < deals; i++) {
-    const r = playDeal(mixSeed(seedBase, i + 1), policies);
+    const r = playDeal(mixSeed(seedBase, i + 1), policies, pimc);
     if (r.winnerTeam === focus) {
       wins += 1;
       signed += r.delta;
@@ -90,20 +102,21 @@ function main(): void {
   const deals = Math.max(1, Math.floor(argNum('deals', 1600)));
   const seedBase = Math.floor(argNum('seed', 900000));
   const oldPath = argStr('old', '');
+  const pimc = process.argv.includes('--pimc'); // R4-S3：PIMC 残局搜索开关
 
   const H: AiPolicy = 'heuristic';
   const L: AiPolicy = 'learned';
 
-  const a = run(deals, seedBase, [H, H, H, H], 1);
-  const b = run(deals, seedBase, [H, L, H, L], 1); // 学习型 = 队 1
-  const c = run(deals, seedBase, [L, H, L, H], 0); // 学习型 = 队 0
+  const a = run(deals, seedBase, [H, H, H, H], 1, false);
+  const b = run(deals, seedBase, [H, L, H, L], 1, pimc); // 学习型 = 队 1
+  const c = run(deals, seedBase, [L, H, L, H], 0, pimc); // 学习型 = 队 0
 
   const lw = b.wins + c.wins;
   const ln = b.n + c.n;
   const lsigned = b.signed + c.signed;
 
   console.log('== 学习型 AI 评测（单副自对拍）==');
-  console.log(`deals=${deals} · seed=${seedBase} · K=${K_CANDIDATES} · 权重 learnedWeights.ts`);
+  console.log(`deals=${deals} · seed=${seedBase} · K=${K_CANDIDATES} · 权重 learnedWeights.ts${pimc ? ' · pimc=on' : ''}`);
   console.log(line('A 对照 全启发式（焦点 1,3）', a));
   console.log(line('B 实验 学习型(1,3) vs 启发式(0,2)', b));
   console.log(line('C 镜像 学习型(0,2) vs 启发式(1,3)', c));
@@ -113,8 +126,8 @@ function main(): void {
   if (oldPath) {
     const oldW = loadPolicyJson(resolve(process.cwd(), oldPath));
     const newW: LearnedPolicy = LEARNED_WEIGHTS;
-    const d = run(deals, seedBase, [oldW, newW, oldW, newW], 1); // 新 = 队 1
-    const e = run(deals, seedBase, [newW, oldW, newW, oldW], 0); // 新 = 队 0
+    const d = run(deals, seedBase, [oldW, newW, oldW, newW], 1, pimc); // 新 = 队 1
+    const e = run(deals, seedBase, [newW, oldW, newW, oldW], 0, pimc); // 新 = 队 0
     const merged = { wins: d.wins + e.wins, n: d.n + e.n, signed: d.signed + e.signed };
     console.log('');
     console.log('== 学习型 AI 互拍（新 learnedWeights.ts vs 旧快照）==');

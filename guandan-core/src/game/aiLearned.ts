@@ -28,9 +28,9 @@ export const COMBO_TYPES: readonly ComboType[] = [
 ];
 
 export const K_CANDIDATES = 32;
-export const STATE_DIM = 32;
-export const ACTION_DIM = 26;
-export const INPUT_DIM = STATE_DIM + ACTION_DIM; // 58
+export const STATE_DIM = 33;
+export const ACTION_DIM = 28;
+export const INPUT_DIM = STATE_DIM + ACTION_DIM; // 61（R4-S2 搭档/信念 +6 → 39/67 实测 −1.47pt 无增益，已回退）
 export const HIDDEN_DIM = 128;
 export const VALUE_HIDDEN = 32;
 /** S4 精确手数：≤ EXACT_HANDS 张的手牌用 solve(minHands) 精解（否则贪心近似） */
@@ -88,27 +88,43 @@ function unseenByRank(view: AiView): number[] {
   return unseen;
 }
 
-// ── S4：精确手数（solve minHands）+ 模块级 memo ────────────
-// ≤ EXACT_HANDS 张 → solve(…, {timeoutMs:3, k:0}).minHands（截断回退贪心）；否则贪心 estimateHands
-const HAND_COUNT_MEMO_MAX = 200_000;
-const handCountMemo = new Map<string, number>();
+// ── S4：精确手数 + R4-S1：拆牌价值（solve objective:'score' 一次双取）+ 模块级 memo ──
+// ≤ EXACT_HANDS 张 → solve(…, {objective:'score', timeoutMs:3, k:0}) → minHands + bestScore（v3 分）
+// 截断 / 失败回退：手数 → estimateHands 贪心、价值 → 0；>EXACT_HANDS：手数贪心、价值 0
+const HAND_EVAL_MEMO_MAX = 200_000;
+const handEvalMemo = new Map<string, HandEval>();
 
-export function handCountOf(hand: readonly Card[], ctx: RuleContext): number {
-  if (hand.length === 0) return 0;
-  if (hand.length > EXACT_HANDS) return estimateHands(hand, ctx);
+export interface HandEval {
+  readonly hands: number;
+  readonly value: number;
+}
+
+/** R4-S1：拆牌价值（v3 score = max Σ(candidateValue − WH)）归一化尺度 */
+export const VALUE_SCALE = 200;
+
+export function handEvalOf(hand: readonly Card[], ctx: RuleContext): HandEval {
+  if (hand.length === 0) return { hands: 0, value: 0 };
+  if (hand.length > EXACT_HANDS) return { hands: estimateHands(hand, ctx), value: 0 };
   const key = `${ctx.level}|${stateKey(stateFromCards(hand, ctx))}`;
-  const cached = handCountMemo.get(key);
+  const cached = handEvalMemo.get(key);
   if (cached !== undefined) return cached;
-  let v: number;
+  let out: HandEval;
   try {
-    const r = solve(hand, ctx, { timeoutMs: 3, k: 0 });
-    v = r.truncated ? estimateHands(hand, ctx) : r.minHands;
+    const r = solve(hand, ctx, { objective: 'score', timeoutMs: 3, k: 0 });
+    out = r.truncated
+      ? { hands: estimateHands(hand, ctx), value: 0 }
+      : { hands: r.minHands, value: r.bestScore ?? 0 };
   } catch {
-    v = estimateHands(hand, ctx);
+    out = { hands: estimateHands(hand, ctx), value: 0 };
   }
-  if (handCountMemo.size >= HAND_COUNT_MEMO_MAX) handCountMemo.clear();
-  handCountMemo.set(key, v);
-  return v;
+  if (handEvalMemo.size >= HAND_EVAL_MEMO_MAX) handEvalMemo.clear();
+  handEvalMemo.set(key, out);
+  return out;
+}
+
+/** 精确手数（S4；内部走 handEvalOf 的双取缓存） */
+export function handCountOf(hand: readonly Card[], ctx: RuleContext): number {
+  return handEvalOf(hand, ctx).hands;
 }
 
 /** 手牌最高单牌 priority（空手 0） */
@@ -193,6 +209,9 @@ export function stateFeatures(view: AiView, ctx: RuleContext): number[] {
     }
   }
 
+  // R4-S1：拆牌价值（≤12 张 solve objective:'score'，否则 0）
+  const selfEval = handEvalOf(view.hand, ctx);
+
   return [
     counts[seat] / 27,
     counts[(seat + 1) % 4] / 27,
@@ -209,7 +228,7 @@ export function stateFeatures(view: AiView, ctx: RuleContext): number[] {
     stats.wilds / 2,
     Math.min(stats.bombs, 3) / 3,
     stats.high / 27,
-    handCountOf(view.hand, ctx) / 15, // S4：精确手数（≤12 张 solve，否则贪心）
+    selfEval.hands / 15, // S4：精确手数（≤12 张 solve，否则贪心）
     view.played.length / 108, // S4：记牌 —— 已出牌比例
     Math.max(0, unseenBig) / 27, // 未见的大牌（A / 级牌 / 王）
     Math.max(0, unseenJokers) / 2, // 未见王数
@@ -226,6 +245,7 @@ export function stateFeatures(view: AiView, ctx: RuleContext): number[] {
     oppActs > 0 ? oppPasses / oppActs : 0, // S5：对手过牌占比
     partnerActs > 0 ? partnerPasses / partnerActs : 0, // S5：搭档过牌占比
     oppBombLast3, // S5：最近 3 手内对手出炸弹
+    selfEval.value / VALUE_SCALE, // R4-S1：拆牌价值 v3（≤12 张 solve score，否则 0）
   ];
 }
 
@@ -263,6 +283,7 @@ function passCandidate(
   stats: HandStats,
   handsBefore: number,
   ctx: RuleContext,
+  valueBefore: number,
 ): LearnedCandidate {
   const f = new Array<number>(ACTION_DIM).fill(0);
   f[10] = 1; // isPass
@@ -272,6 +293,8 @@ function passCandidate(
   f[21] = handsBefore / 15; // handsAfter（不变）
   f[22] = 0; // dHands
   f[25] = highestPriority(view.hand, ctx) / 17; // S4：出后（不变）剩余最高牌
+  f[26] = valueBefore / VALUE_SCALE; // R4-S1：拆牌价值（过牌后不变）
+  f[27] = 0; // R4-S1：valueDelta
   return { pass: true, option: null, feat: f }; // f[23]/f[24] (记牌候选特征) 保持 0
 }
 
@@ -282,6 +305,7 @@ function optionCandidate(
   costNorm: number,
   ctx: RuleContext,
   handsBefore: number,
+  valueBefore: number,
   unseen: readonly number[],
 ): LearnedCandidate {
   const hand = view.hand;
@@ -297,6 +321,7 @@ function optionCandidate(
   f[16] = left / 27;
   f[17] = left === 0 ? 1 : 0;
   let handsAfter = 0;
+  let valueAfter = 0;
   let rest: readonly Card[] = [];
   if (left > 0) {
     const ids = new Set(o.cards.map((c) => c.id));
@@ -304,7 +329,9 @@ function optionCandidate(
     const rs = handStats(rest, ctx);
     f[18] = Math.min(rs.bombs, 3) / 3;
     f[19] = rs.wilds / 2;
-    handsAfter = handCountOf(rest, ctx); // S4：精确手数（≤12 张）
+    const re = handEvalOf(rest, ctx); // S4 手数 + R4-S1 拆牌价值（≤12 张）
+    handsAfter = re.hands;
+    valueAfter = re.value;
   }
   f[20] = costNorm;
   f[21] = handsAfter / 15;
@@ -319,6 +346,8 @@ function optionCandidate(
   f[23] = above / 27;
   f[24] = above === 0 ? 1 : 0;
   f[25] = highestPriority(rest, ctx) / 17; // S4：出后剩余最高牌（出完 → 0）
+  f[26] = valueAfter / VALUE_SCALE; // R4-S1：出后剩余手牌拆牌价值
+  f[27] = (valueAfter - valueBefore) / VALUE_SCALE; // R4-S1：价值变化
   return { pass: false, option: o, feat: f };
 }
 
@@ -330,31 +359,33 @@ function optionCandidate(
 export function buildCandidates(view: AiView, ctx: RuleContext): LearnedCandidate[] {
   const hand = view.hand;
   const stats = handStats(hand, ctx);
-  const handsBefore = hand.length > 0 ? handCountOf(hand, ctx) : 0;
-  if (hand.length === 0) return [passCandidate(view, stats, 0, ctx)];
+  const evalBefore = handEvalOf(hand, ctx);
+  const handsBefore = evalBefore.hands;
+  const valueBefore = evalBefore.value;
+  if (hand.length === 0) return [passCandidate(view, stats, 0, ctx, 0)];
   const bombRanks = naturalBombRanks(hand, ctx);
   const options = enumeratePlays(hand, ctx);
   const unseen = unseenByRank(view); // S4 记牌
 
   if (!view.lastPlay) {
-    if (options.length === 0) return [passCandidate(view, stats, handsBefore, ctx)];
+    if (options.length === 0) return [passCandidate(view, stats, handsBefore, ctx, valueBefore)];
     const sorted = options
       .slice()
       .sort((a, b) => leadCost(a, ctx, bombRanks) - leadCost(b, ctx, bombRanks));
     const top = diversify(sorted, K_CANDIDATES);
     const norms = normalizeCosts(top.map((o) => leadCost(o, ctx, bombRanks)));
-    return top.map((o, i) => optionCandidate(view, o, bombRanks, norms[i], ctx, handsBefore, unseen));
+    return top.map((o, i) => optionCandidate(view, o, bombRanks, norms[i], ctx, handsBefore, valueBefore, unseen));
   }
 
   const target = view.lastPlay;
   const beating = options.filter((o) => beats(o.desc, target.desc, ctx));
-  if (beating.length === 0) return [passCandidate(view, stats, handsBefore, ctx)];
+  if (beating.length === 0) return [passCandidate(view, stats, handsBefore, ctx, valueBefore)];
   beating.sort((a, b) => beatCost(a, ctx, bombRanks) - beatCost(b, ctx, bombRanks));
   const top = diversify(beating, K_CANDIDATES);
   const norms = normalizeCosts(top.map((o) => beatCost(o, ctx, bombRanks)));
   return [
-    passCandidate(view, stats, handsBefore, ctx),
-    ...top.map((o, i) => optionCandidate(view, o, bombRanks, norms[i], ctx, handsBefore, unseen)),
+    passCandidate(view, stats, handsBefore, ctx, valueBefore),
+    ...top.map((o, i) => optionCandidate(view, o, bombRanks, norms[i], ctx, handsBefore, valueBefore, unseen)),
   ];
 }
 

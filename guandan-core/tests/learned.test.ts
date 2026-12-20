@@ -6,11 +6,12 @@ import { enumeratePlays } from '../src/game/plays';
 import { aiViewOf, type AiView } from '../src/game/aiView';
 import {
   learnedAction, stateFeatures, buildCandidates, softmax, candidateScore,
-  estimateHands, valueOf,
+  estimateHands, valueOf, handEvalOf, handCountOf,
   STATE_DIM, ACTION_DIM, INPUT_DIM, HIDDEN_DIM, VALUE_HIDDEN, K_CANDIDATES,
 } from '../src/game/aiLearned';
 import { LEARNED_WEIGHTS } from '../src/game/learnedWeights';
 import { endgameChoose } from '../src/game/aiEndgame';
+import { pimcChoose, learnedActionPimc, PIMC_MAX_HAND } from '../src/game/aiPimc';
 import {
   initLearnedWeights, zeroGrads, accumulateDecisionGrad, decisionLoss,
   flattenGrads, numericalGrad, weightCount, resizeLearnedWeights,
@@ -85,6 +86,18 @@ describe('学习型 AI · 特征与候选', () => {
     const p = softmax([1000, 1000, 1000]);
     expect(p.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 10);
     expect(p[0]).toBeCloseTo(1 / 3, 10);
+  });
+
+  it('R4-S1 handEvalOf：空手 0；小样本 hands/value 有限', () => {
+    const g = newGame({ mode: 'single', seed: 11, singleLevel: 5 });
+    const deal = g.deal!;
+    const ctx = ctxOf(deal.level);
+    expect(handEvalOf([], ctx)).toEqual({ hands: 0, value: 0 });
+    const small = deal.hands[0].slice(0, 6);
+    const e = handEvalOf(small, ctx);
+    expect(e.hands).toBeGreaterThanOrEqual(1);
+    expect(e.hands).toBe(handCountOf(small, ctx));
+    expect(Number.isFinite(e.value)).toBe(true);
   });
 
   it('estimateHands：27 张手牌 4..27 手；空手 0', () => {
@@ -194,5 +207,53 @@ describe('学习型 AI · 残局搜索（S7）', () => {
     expect(idx).toBeLessThan(cands.length);
     // 选出的候选：出后剩余手牌 minHands 应 ≤ 其它候选（若平手取靠前）
     expect(cands.length).toBeGreaterThan(0);
+  });
+});
+
+describe('学习型 AI · PIMC 残局搜索（R4-S3）', () => {
+  it('pimcChoose：残局触发、下标合法、同局面确定性；learnedActionPimc 合法', () => {
+    let cur = newGame({ mode: 'single', seed: 5 });
+    let guard = 0;
+    let view: AiView | null = null;
+    let ctx: RuleContext | null = null;
+    while (cur.phase === 'playing' && guard < 3000) {
+      guard += 1;
+      const deal = cur.deal!;
+      const v = aiViewOf(deal, deal.turn);
+      if (v.hand.length <= PIMC_MAX_HAND) {
+        view = v;
+        ctx = ctxOf(deal.level);
+        break;
+      }
+      const res = applyGameAction(cur, learnedAction(v, ctxOf(deal.level)));
+      expect(res.error).toBeNull();
+      cur = res.game;
+    }
+    expect(view).not.toBeNull();
+    const c = ctx!;
+    const cands = buildCandidates(view!, c);
+    const state = stateFeatures(view!, c);
+    const scores = cands.map((x) => candidateScore(LEARNED_WEIGHTS, state, x.feat));
+    const idx1 = pimcChoose(view!, c, cands, scores);
+    const idx2 = pimcChoose(view!, c, cands, scores);
+    expect(idx1).toBe(idx2);
+    expect(idx1).toBeGreaterThanOrEqual(0);
+    expect(idx1).toBeLessThan(cands.length);
+    const act = learnedActionPimc(view!, c);
+    expect(validateDealAction(cur.deal!, act, c)).toBeNull();
+  });
+
+  it('pimcChoose：非残局（手牌 > PIMC_MAX_HAND）直接回退 learned argmax', () => {
+    const g = newGame({ mode: 'single', seed: 11, singleLevel: 5 });
+    const deal = g.deal!;
+    const ctx = ctxOf(deal.level);
+    const view = aiViewOf(deal, deal.turn);
+    expect(view.hand.length).toBeGreaterThan(PIMC_MAX_HAND);
+    const cands = buildCandidates(view, ctx);
+    const state = stateFeatures(view, ctx);
+    const scores = cands.map((x) => candidateScore(LEARNED_WEIGHTS, state, x.feat));
+    let best = 0;
+    for (let i = 1; i < scores.length; i++) if (scores[i] > scores[best]) best = i;
+    expect(pimcChoose(view, ctx, cands, scores)).toBe(best);
   });
 });

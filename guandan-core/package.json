@@ -9,7 +9,8 @@
     "ai:train": "tsx scripts/train-learned.ts",
     "ai:bench": "tsx scripts/bench-learned.ts",
     "ai:kscb-bc": "tsx scripts/kscb-bc.ts",
-    "ai:snapshot": "tsx scripts/snapshot-weights.ts"
+    "ai:snapshot": "tsx scripts/snapshot-weights.ts",
+    "ai:distill-bc": "tsx scripts/distill-bc.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
